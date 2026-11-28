@@ -18,6 +18,8 @@ import CopyNotesButton from './CopyNotesButton';
 import NotebookMenu from './NotebookMenu';
 import { ItemBadge, MissingLine } from './DownloadBadge';
 import { DownloadSelectedButton } from './DownloadButtons';
+import ViewMenu from './ViewMenu';
+import { useNotebookView, shortDate } from '../utils/notebookViews';
 
 // A notebook's overview on desktop, shown when no item is open (the
 // notebook name in the rail leads here). Every note and word as a card:
@@ -42,6 +44,15 @@ import { DownloadSelectedButton } from './DownloadButtons';
 // also get Quiz (on what's shown, NotebookQuiz) and Copy (what's shown) and Copy selected (CopyNotesButton). Clicking a card opens the item, at the match when it
 // was found in the text. Phones show their own list instead
 // (NotebookItemList), so this is hidden there (styles.css).
+//
+// View (the menu next to Sort, utils/notebookViews.js; one choice per
+// notebook, kept on this computer): Cards as above, or List, one row per
+// item: its colour dot, icon, title, first line (or a word's definition, or
+// the matched passage), tags and date (a note's last change, a word's date
+// added). Everything else works the same in List: clicking opens (or ticks
+// while selecting), tags filter, the grip drags in My order (on hover, where
+// the colour dot is), the colour button shows on hover, and By tag / By
+// color show their headings, which in List can be clicked to fold a group.
 const TYPES = [
     { key: 'all', label: 'All' },
     { key: 'card', label: 'Notes' },
@@ -62,7 +73,7 @@ export default function NotebookOverview({
         // A moment later: going Back, the browser first puts the page back
         // where it was, which would undo this.
         const timer = setTimeout(() => {
-            const el = rootRef.current && rootRef.current.querySelector('.nb-card.is-last');
+            const el = rootRef.current && rootRef.current.querySelector('.nb-card.is-last, .nb-lrow.is-last');
             if (el && !inPlainView(el)) el.scrollIntoView({ block: 'center' });
         }, 120);
         return () => clearTimeout(timer);
@@ -73,6 +84,17 @@ export default function NotebookOverview({
     const wordbookKinds = useSelector((state) => state.wordbookKinds);
     const one = wordbookKinds && wordbookKinds[name] === 'wordbook' ? 'wordbook' : 'notebook';
     const [type, setType] = useState('all');
+    const [view, setView] = useNotebookView(name);
+    const list = view === 'list';
+    // List view: groups (By tag / By color) folded by a click on the heading,
+    // by group key; all open again in another notebook.
+    const [folded, setFolded] = useState(() => new Set());
+    useEffect(() => { setFolded(new Set()); }, [name, sort]);
+    const toggleFold = (key) => setFolded((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        return next;
+    });
 
     const notes = items.filter((item) => item.type === 'card').length;
     // An empty notebook: the title menu and Add (and ▭) still show; the rest
@@ -145,31 +167,108 @@ export default function NotebookOverview({
         );
     };
 
+    // A row in List view: the same item, link and actions as card() above,
+    // laid out in one line.
+    const tagChips = (tags) => tags.map((t) => (
+        <span key={t} role="button" tabIndex={0} className="nb-tag nb-tag--small"
+            title={`Show items tagged “${t}”`}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); filterByTag(t); }}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); filterByTag(t); }
+            }}>
+            {t}
+        </span>
+    ));
+    const row = ({ item, snippet, where }, handleProps) => {
+        const isNote = item.type === 'card';
+        const tags = item.tags || [];
+        const ticking = selection.selecting;
+        const picked = ticking && selection.isPicked(item);
+        const color = colorOf(colors, item);
+        // A note: when it was last changed; a word: when it was added here.
+        const when = isNote ? (item.changed || item.added) : item.added;
+        const whenTitle = when ? `${isNote && item.changed ? 'Changed' : 'Added'} ${new Date(when).toLocaleString()}` : undefined;
+        return (
+            <div className={`nb-lrow-wrap${handleProps ? ' has-grip' : ''}`}>
+                <Link className={`nb-lrow${picked ? ' is-picked' : ''}${keyOf(item) === lastKey ? ' is-last' : ''}`} to={linkTo(item)}
+                    aria-pressed={ticking ? picked : undefined}
+                    onClick={ticking ? (e) => { e.preventDefault(); selection.toggle(item); }
+                        : (isNote && noteWindowMode ? (e) => { e.preventDefault(); dispatch(openNoteWindow(item, name)); } : undefined)}>
+                    {ticking ? <SelectCheck on={picked} /> : (
+                        <span className={`nb-lrow__dot${color ? '' : ' is-none'}`} aria-hidden="true"
+                            style={color ? { background: color.ink } : undefined} />
+                    )}
+                    <span className={`nb-lrow__icon nb-row__icon nb-row__icon--${isNote ? 'card' : 'word'}`} aria-hidden="true">
+                        <i className={`${isNote ? 'sticky note outline' : 'font'} icon`}></i>
+                    </span>
+                    <span className="nb-lrow__text">
+                        <span className="nb-lrow__title">{item.title}<ItemBadge notebook={name} item={item} /></span>
+                        {snippet ? <span className="nb-lrow__line"><MatchSnippet snippet={snippet} where={where} /></span> : (
+                            <span className="nb-lrow__line">
+                                {isNote ? item.preview : (definitions[item.id] || '')}
+                            </span>
+                        )}
+                    </span>
+                    <span className="nb-lrow__tags">{tagChips(tags)}</span>
+                    <span className="nb-lrow__date" title={whenTitle}>{shortDate(when)}</span>
+                </Link>
+                {handleProps && (
+                    <button type="button" className="nb-lrow__grip" aria-label={`Reorder ${item.title}`}
+                        title="Drag to reorder" {...handleProps}>
+                        <GripIcon size={14} />
+                    </button>
+                )}
+                {!ticking && (
+                    <ItemColorButton items={[{ type: item.type, id: item.id }]} label={null} className="nb-card__color" />
+                )}
+            </div>
+        );
+    };
+    const draw = list ? row : card;
+    const listClass = list ? 'nb-lrows' : 'nb-overview__grid';
+    // A group's heading: in List it folds the group when clicked.
+    const groupTitle = (key, label, count) => (list ? (
+        <h2 className="nb-overview__group-title nb-lgroup">
+            <button type="button" className="nb-lgroup__btn" aria-expanded={!folded.has(key)} onClick={() => toggleFold(key)}>
+                <i className={`caret ${folded.has(key) ? 'right' : 'down'} icon`} aria-hidden="true"></i>
+                {label} <span className="nb-overview__group-count">{count}</span>
+            </button>
+        </h2>
+    ) : (
+        <h2 className="nb-overview__group-title">
+            {label} <span className="nb-overview__group-count">{count}</span>
+        </h2>
+    ));
+
     let grid = null;
     if (shown.length > 0 && sort === 'color') {
         const byKey = new Map(shown.map((r) => [keyOf(r.item), r]));
         grid = colorGroups(shownItems, colors).map(({ color, items: groupItems }) => (
             <section key={color ? color.key : '(none)'} className="nb-overview__group">
-                <h2 className="nb-overview__group-title">
-                    <span className={`item-color__dot${color ? '' : ' item-color__dot--none'}`} aria-hidden="true"
-                        style={color ? { background: color.ink } : undefined} />
-                    {color ? color.label : 'No color'} <span className="nb-overview__group-count">{groupItems.length}</span>
-                </h2>
-                <ul className="nb-overview__grid">
-                    {groupItems.map((item) => <li key={keyOf(item)}>{card(byKey.get(keyOf(item)))}</li>)}
-                </ul>
+                {groupTitle(color ? color.key : '(none)', (
+                    <>
+                        <span className={`item-color__dot${color ? '' : ' item-color__dot--none'}`} aria-hidden="true"
+                            style={color ? { background: color.ink } : undefined} />
+                        {color ? color.label : 'No color'}
+                    </>
+                ), groupItems.length)}
+                {!(list && folded.has(color ? color.key : '(none)')) && (
+                    <ul className={listClass}>
+                        {groupItems.map((item) => <li key={keyOf(item)}>{draw(byKey.get(keyOf(item)))}</li>)}
+                    </ul>
+                )}
             </section>
         ));
     } else if (shown.length > 0 && sort === 'tag') {
         const byKey = new Map(shown.map((r) => [keyOf(r.item), r]));
         grid = tagGroups(shownItems).map(({ tag, items: groupItems }) => (
             <section key={tag || '(none)'} className="nb-overview__group">
-                <h2 className="nb-overview__group-title">
-                    {tag || 'No tag'} <span className="nb-overview__group-count">{groupItems.length}</span>
-                </h2>
-                <ul className="nb-overview__grid">
-                    {groupItems.map((item) => <li key={keyOf(item)}>{card(byKey.get(keyOf(item)))}</li>)}
-                </ul>
+                {groupTitle(tag || '(none)', tag || 'No tag', groupItems.length)}
+                {!(list && folded.has(tag || '(none)')) && (
+                    <ul className={listClass}>
+                        {groupItems.map((item) => <li key={keyOf(item)}>{draw(byKey.get(keyOf(item)))}</li>)}
+                    </ul>
+                )}
             </section>
         ));
     } else if (shown.length > 0) {
@@ -179,13 +278,13 @@ export default function NotebookOverview({
         const byKey = new Map(shown.map((r) => [keyOf(r.item), r]));
         grid = (
             <SortableList
-                grid
-                className="nb-overview__grid"
+                grid={!list}
+                className={listClass}
                 items={shownItems}
                 disabled={!draggable}
                 getKey={keyOf}
                 onReorder={(reordered) => dispatch(reorderWordbookItems(name, reordered))}
-                renderItem={(item, handleProps) => card(byKey.get(keyOf(item)), handleProps)}
+                renderItem={(item, handleProps) => draw(byKey.get(keyOf(item)), handleProps)}
             />
         );
     }
@@ -240,6 +339,7 @@ export default function NotebookOverview({
             <div className="nb-overview__tools">
                 <NotebookSearchBar search={search} />
                 <SortSelect sort={sort} onChange={onSort} />
+                <ViewMenu view={view} onChange={setView} />
                 {notes > 0 && words > 0 && (
                     <div className="nb-overview__types" role="group" aria-label="Show">
                         {TYPES.map((t) => (

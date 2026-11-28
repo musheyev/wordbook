@@ -290,7 +290,9 @@ function _previewText(html) {
     return text.length > PREVIEW_LENGTH ? text.substring(0, PREVIEW_LENGTH) + "…" : text;
 }
 
-// Given a set of card ids, return { card_id: { title, preview } }. Used by
+// Given a set of card ids, return { card_id: { title, preview, changed } }
+// (`changed`: when the note was last saved, for the desktop List view's
+// date). Used by
 // wordbook.js to resolve titles and previews for item lists without
 // denormalizing them onto membership rows. Not user-facing (no token check) —
 // callers already resolved userName.
@@ -307,7 +309,7 @@ function _getCardSummaries(userName, cardIds) {
                 .get({
                     TableName: CARDS_TABLE,
                     Key: { user_name: userName, card_id: cardId },
-                    ProjectionExpression: "card_id, #title, #content",
+                    ProjectionExpression: "card_id, #title, #content, updated_datetime",
                     ExpressionAttributeNames: { "#title": "title", "#content": "content" },
                 })
                 .promise()
@@ -322,6 +324,7 @@ function _getCardSummaries(userName, cardIds) {
                     map[item.card_id] = {
                         title: item.title || "",
                         preview: _previewText(item.content),
+                        changed: item.updated_datetime || null,
                     };
                 }
             });
