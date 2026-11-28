@@ -89,7 +89,9 @@ async function setCardProperties(userName, cardId, properties) {
  *   values: Array<{value: string, count: number}>}>>}
  */
 async function listPropertyNames(userName) {
-    const keys = new Map(); // key -> { count, values: Map(value -> count) }
+    // By key in lower case, so "status" and "Status" are one key (as in
+    // the Grid view), shown as most notes spell it.
+    const keys = new Map(); // lower key -> { count, spellings: Map, values: Map(value -> count) }
     let start;
     do {
         const page = await database.dynamoDbClientInstance().query({
@@ -102,17 +104,20 @@ async function listPropertyNames(userName) {
         }).promise();
         (page.Items || []).forEach((item) => {
             Object.entries(item.properties || {}).forEach(([key, value]) => {
-                if (!keys.has(key)) keys.set(key, { count: 0, values: new Map() });
-                const k = keys.get(key);
+                const lower = key.toLowerCase();
+                if (!keys.has(lower)) keys.set(lower, { count: 0, spellings: new Map(), values: new Map() });
+                const k = keys.get(lower);
                 k.count += 1;
+                k.spellings.set(key, (k.spellings.get(key) || 0) + 1);
                 k.values.set(value, (k.values.get(value) || 0) + 1);
             });
         });
         start = page.LastEvaluatedKey;
     } while (start);
     const byCount = (a, b) => b.count - a.count || a.name.localeCompare(b.name);
-    return [...keys.entries()]
-        .map(([name, k]) => ({ name, count: k.count, values: k.values }))
+    const mostUsed = (counts) => [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0];
+    return [...keys.values()]
+        .map((k) => ({ name: mostUsed(k.spellings), count: k.count, values: k.values }))
         .sort(byCount)
         .map(({ name, count, values }) => ({
             key: name,

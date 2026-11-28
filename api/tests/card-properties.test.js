@@ -79,3 +79,12 @@ test("listPropertyNames only reads your own notes", async () => {
     const keys = await listPropertyNames("ann");
     assert.equal(keys.some((k) => k.key === "Secret"), false);
 });
+
+test("listPropertyNames counts a key once whatever its case, spelled as most notes spell it", async () => {
+    notes.set("ann|e", { user_name: "ann", card_id: "e", properties: { status: "Done" } });
+    const keys = await listPropertyNames("ann");
+    const status = keys.filter((k) => k.key.toLowerCase() === "status");
+    assert.equal(status.length, 1);
+    assert.equal(status[0].key, "Status");
+    assert.equal(status[0].count, 4);
+});
