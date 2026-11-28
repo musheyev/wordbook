@@ -1,6 +1,6 @@
 import {
     ADD_WORDBOOK_WORD, DELETE_WORDBOOK_WORD, FETCH_WORDBOOK_WORDS, FETCH_WORDBOOK_WORDS_IN_PROGRESS,
-    FETCH_WORDBOOK_WORDS_FAILED, SET_ITEM_TAGS,
+    FETCH_WORDBOOK_WORDS_FAILED, SET_ITEM_TAGS, SET_CARD_PROPERTIES,
 } from '../actions';
 
 export default (state = [], action) => {
@@ -20,6 +20,17 @@ export default (state = [], action) => {
             if (i === -1) return state;
             const next = [...state];
             next[i] = { ...next[i], tags };
+            return next;
+        }
+        // A note's properties as saved: keep the list's copy current for the
+        // Grid view, which places notes by them.
+        case SET_CARD_PROPERTIES: {
+            const { cardId, properties } = action.payload;
+            if (!Array.isArray(state)) return state;
+            const i = state.findIndex((item) => item.type === 'card' && item.id === cardId);
+            if (i === -1) return state;
+            const next = [...state];
+            next[i] = { ...next[i], properties };
             return next;
         }
         default:
