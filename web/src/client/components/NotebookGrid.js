@@ -4,6 +4,7 @@ import { fetchPropertyNames } from '../actions';
 import {
     NONE, notebookKeys, axisValues, placeItems, cellId,
 } from '../utils/gridSetup';
+import GridArrange from './GridArrange';
 
 // The notebook's Grid view (desktop; picked in the View menu, ViewMenu.js):
 // notes placed by their properties (NotePropertiesPopup).
@@ -14,7 +15,8 @@ import {
 //   neither                    a hint to pick one
 //
 // The bar on top picks the keys (the notebook's own keys first, then any
-// other key on your notes) and ⇄ swaps them. Each lane's heading has its
+// other key on your notes), ⇄ swaps them, and Arrange (GridArrange) sets
+// the order of the columns and rows, adds empty ones and hides "No value". Each lane's heading has its
 // count; "No value" collects notes without that key. Inside a cell, notes
 // follow the notebook's sort. The setup is per notebook (utils/gridSetup.js).
 //
@@ -31,12 +33,19 @@ const laneLabel = (v) => (v === NONE ? <span className="nb-grid__none">No value<
  */
 export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
     const dispatch = useDispatch();
-    const [accountKeys, setAccountKeys] = useState([]);
+    // Your keys and values on all notes (for the key menus and Arrange's
+    // suggestions): [{ key, count, values: [{ value, count }] }].
+    const [accountNames, setAccountNames] = useState([]);
     useEffect(() => {
         let gone = false;
-        dispatch(fetchPropertyNames()).then((keys) => { if (!gone) setAccountKeys(keys.map((k) => k.key)); }).catch(() => {});
+        dispatch(fetchPropertyNames()).then((keys) => { if (!gone) setAccountNames(keys); }).catch(() => {});
         return () => { gone = true; };
     }, [dispatch]);
+    const accountKeys = useMemo(() => accountNames.map((k) => k.key), [accountNames]);
+    const suggestionsFor = (key) => {
+        const k = accountNames.find((n) => n.key.toLowerCase() === key.toLowerCase());
+        return k ? k.values.map((v) => ({ label: v.value, count: v.count })) : [];
+    };
 
     const notes = useMemo(() => items.filter((item) => item.type === 'card'), [items]);
     const words = items.length - notes.length;
@@ -137,6 +146,8 @@ export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
                     <i className="exchange icon" aria-hidden="true"></i>
                 </button>
                 {keySelect('Rows', rows, (k) => onSetup({ rows: k }))}
+                <GridArrange setup={setup} onSetup={onSetup} colValues={colValues} rowValues={rowValues}
+                    countCol={countCol} countRow={countRow} suggestionsFor={suggestionsFor} />
             </div>
             {body}
             {words > 0 && (cols || rows) && (

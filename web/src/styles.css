@@ -5139,3 +5139,33 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
   font-size: 0.8rem; color: var(--cb-ink-2); line-height: 1.35;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+/* Arrange (GridArrange): the order of the grid's columns and rows. */
+.grid-arrange { position: relative; }
+.grid-arrange__btn i.icon { margin: 0 4px 0 0; }
+.grid-arrange__panel {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 31; width: 280px; padding: 14px;
+  background: var(--cb-surface-2); border: 1px solid var(--cb-border-strong); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+}
+.grid-arrange__panel.is-two { width: 560px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.grid-arrange__title { margin: 0 0 8px; font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cb-ink-3); }
+.grid-arrange__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.grid-arrange__row {
+  display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px 4px 4px;
+  border: 1px solid var(--cb-border); border-radius: 7px; background: var(--cb-surface-2); font-size: 0.88rem;
+}
+.sortable-row--dragging .grid-arrange__row { border-color: var(--cb-accent); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15); }
+.grid-arrange__row--none { margin-top: 5px; padding-left: 26px; color: var(--cb-ink-3); }
+.grid-arrange__grip {
+  width: 18px; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0;
+  border: none; border-radius: 4px; background: none; color: var(--cb-ink-3); cursor: grab; touch-action: none;
+}
+.grid-arrange__grip:hover { background: var(--cb-surface); color: var(--cb-ink-2); }
+.grid-arrange__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.grid-arrange__count { font-size: 0.78rem; color: var(--cb-ink-3); }
+.grid-arrange__remove { border: none; background: none; color: var(--cb-ink-3); font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0 2px; }
+.grid-arrange__remove:hover { color: var(--cb-danger); }
+.grid-arrange__link { margin-top: 8px; padding: 2px 0; border: none; background: none; color: var(--cb-accent); font-family: inherit; font-size: 0.88rem; cursor: pointer; }
+.grid-arrange__add { display: flex; gap: 6px; margin-top: 8px; }
+.grid-arrange__add .suggest { flex: 1; }
+.grid-arrange__check { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 0.85rem; color: var(--cb-ink-2); }
