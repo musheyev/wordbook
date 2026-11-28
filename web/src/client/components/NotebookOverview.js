@@ -19,6 +19,8 @@ import NotebookMenu from './NotebookMenu';
 import { ItemBadge, MissingLine } from './DownloadBadge';
 import { DownloadSelectedButton } from './DownloadButtons';
 import ViewMenu from './ViewMenu';
+import NotebookGrid from './NotebookGrid';
+import { useGridSetup } from '../utils/gridSetup';
 import { useNotebookView, shortDate } from '../utils/notebookViews';
 
 // A notebook's overview on desktop, shown when no item is open (the
@@ -53,6 +55,8 @@ import { useNotebookView, shortDate } from '../utils/notebookViews';
 // while selecting), tags filter, the grip drags in My order (on hover, where
 // the colour dot is), the colour button shows on hover, and By tag / By
 // color show their headings, which in List can be clicked to fold a group.
+// Or Grid (NotebookGrid): notes placed in columns/rows by their properties,
+// each as a small tile (tile() below) that opens or ticks like a card.
 const TYPES = [
     { key: 'all', label: 'All' },
     { key: 'card', label: 'Notes' },
@@ -73,7 +77,7 @@ export default function NotebookOverview({
         // A moment later: going Back, the browser first puts the page back
         // where it was, which would undo this.
         const timer = setTimeout(() => {
-            const el = rootRef.current && rootRef.current.querySelector('.nb-card.is-last, .nb-lrow.is-last');
+            const el = rootRef.current && rootRef.current.querySelector('.nb-card.is-last, .nb-lrow.is-last, .nb-tile.is-last');
             if (el && !inPlainView(el)) el.scrollIntoView({ block: 'center' });
         }, 120);
         return () => clearTimeout(timer);
@@ -86,6 +90,7 @@ export default function NotebookOverview({
     const [type, setType] = useState('all');
     const [view, setView] = useNotebookView(name);
     const list = view === 'list';
+    const [gridSetup, setGridSetup] = useGridSetup(name);
     // List view: groups (By tag / By color) folded by a click on the heading,
     // by group key; all open again in another notebook.
     const [folded, setFolded] = useState(() => new Set());
@@ -224,6 +229,25 @@ export default function NotebookOverview({
             </div>
         );
     };
+    // A note in the Grid view: a small card (colour stripe, title, two lines).
+    const tile = (item) => {
+        const ticking = selection.selecting;
+        const picked = ticking && selection.isPicked(item);
+        const color = colorOf(colors, item);
+        return (
+            <Link className={`nb-tile${picked ? ' is-picked' : ''}${keyOf(item) === lastKey ? ' is-last' : ''}`} to={linkTo(item)}
+                style={color ? { '--item-ink': color.ink } : undefined}
+                aria-pressed={ticking ? picked : undefined}
+                onClick={ticking ? (e) => { e.preventDefault(); selection.toggle(item); }
+                    : (noteWindowMode ? (e) => { e.preventDefault(); dispatch(openNoteWindow(item, name)); } : undefined)}>
+                {ticking && <SelectCheck on={picked} />}
+                <span className="nb-tile__text">
+                    <span className="nb-tile__title">{item.title}<ItemBadge notebook={name} item={item} /></span>
+                    {item.preview && <span className="nb-tile__preview">{item.preview}</span>}
+                </span>
+            </Link>
+        );
+    };
     const draw = list ? row : card;
     const listClass = list ? 'nb-lrows' : 'nb-overview__grid';
     // A group's heading: in List it folds the group when clicked.
@@ -241,7 +265,10 @@ export default function NotebookOverview({
     ));
 
     let grid = null;
-    if (shown.length > 0 && sort === 'color') {
+    if (shown.length > 0 && view === 'grid') {
+        grid = <NotebookGrid items={shownItems} setup={gridSetup} onSetup={setGridSetup} renderTile={tile}
+            canDrag={!selection.selecting} />;
+    } else if (shown.length > 0 && sort === 'color') {
         const byKey = new Map(shown.map((r) => [keyOf(r.item), r]));
         grid = colorGroups(shownItems, colors).map(({ color, items: groupItems }) => (
             <section key={color ? color.key : '(none)'} className="nb-overview__group">

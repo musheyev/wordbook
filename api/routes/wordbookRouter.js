@@ -6,6 +6,7 @@ const ttsRefs = require("../tts-refs.js");
 const notebookSearch = require("../notebook-search.js");
 const noteLinks = require("../note-links.js");
 const versions = require("../card-versions.js");
+const cardProperties = require("../card-properties.js");
 const { getCurentUserFromToken } = require("../auth");
 
 let wordbookRouter = express.Router();
@@ -484,6 +485,42 @@ const historyError = (res, err, what) => {
     if (err.status) return res.status(err.status).end(err.message);
     res.status(500).end("Couldn't read this note's history.");
 };
+
+// ---------------------------------------------------------------------------
+// Note properties (card-properties.js): hidden key/value pairs on a note.
+//   GET  /card-property-names               -> { keys: [{ key, count, values: [{ value, count }] }] }
+//        every key on your notes, most used first (the popup's suggestions)
+//   POST /card/properties { card_id, properties: { key: value } } -> { properties }
+//        replaces the note's properties (empty value or {} removes them)
+// ---------------------------------------------------------------------------
+wordbookRouter.get("/card-property-names", async function (req, res) {
+    try {
+        const userName = await getCurentUserFromToken(req.cookies.id_token);
+        res.json({ keys: await cardProperties.listPropertyNames(userName) });
+    } catch (err) {
+        console.log(`card-property-names error: ${err.name || err}`);
+        if (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError") {
+            return res.status(401).end("You're signed out. Sign in again.");
+        }
+        res.status(500).end("Couldn't read your property names.");
+    }
+});
+
+wordbookRouter.post("/card/properties", async function (req, res) {
+    const { card_id, properties } = req.body || {};
+    try {
+        const userName = await getCurentUserFromToken(req.cookies.id_token);
+        const saved = await cardProperties.setCardProperties(userName, card_id, properties);
+        res.json({ properties: saved });
+    } catch (err) {
+        console.log(`card/properties error: ${err.name || err}`);
+        if (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError") {
+            return res.status(401).end("You're signed out. Sign in again.");
+        }
+        if (err.name === "ConditionalCheckFailedException") return res.status(404).end("That note isn't there any more.");
+        res.status(500).end("Couldn't save the properties.");
+    }
+});
 
 wordbookRouter.get("/card/versions", async function (req, res) {
     try {

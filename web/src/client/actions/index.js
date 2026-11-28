@@ -248,6 +248,34 @@ export const getCardContent = (cardId) => async (dispatch, getState, api) => {
 };
 
 // Load a card's content (lazy, on click) and make it the current selection.
+// ---- Note properties (hidden key/value pairs; api/card-properties.js) ----
+// SET_CARD_PROPERTIES updates the open note and the notebook's list copy.
+export const SET_CARD_PROPERTIES = 'set_card_properties';
+
+/**
+ * Every property key on your notes with its values and counts, most used
+ * first: [{ key, count, values: [{ value, count }] }] (the popup's
+ * suggestions). Not kept in the store: asked for each time the popup opens,
+ * so it's current.
+ */
+export const fetchPropertyNames = () => async (dispatch, getState, api) => {
+  const res = await api.get('/wordbook/card-property-names');
+  return (res.data && res.data.keys) || [];
+};
+
+/**
+ * Replace a note's properties ({ key: value }; {} removes them all).
+ * Resolves to what the server kept (trimmed, empty values dropped) and shows
+ * it everywhere; rejects if it wasn't saved (the caller says so).
+ */
+export const saveCardProperties = (cardId, properties) => async (dispatch, getState, api) => {
+  const res = await api.post('/wordbook/card/properties', { card_id: cardId, properties }, JSON_HEADERS);
+  const saved = (res.data && res.data.properties) || null;
+  if (!saved) throw new Error("Couldn't save the properties.");
+  dispatch({ type: SET_CARD_PROPERTIES, payload: { cardId, properties: saved } });
+  return saved;
+};
+
 export const fetchCardData = (cardId) => async (dispatch, getState, api) => {
   latestSelection++; // a word lookup still loading is now out of date
   dispatch({ type: SET_CURRENT_WORD, payload: cardId });

@@ -34,6 +34,7 @@ import AudioPausesButton from './AudioPausesButton';
 import SelectionPlayButton from './SelectionPlayButton';
 import ItemColorButton from './ItemColorButton';
 import NoteHistoryButton from './NoteHistoryButton';
+import NotePropertiesButton from './NotePropertiesButton';
 import NoteWidthGrip from './NoteWidthGrip';
 import { colorOf } from '../utils/itemColors';
 import { keepPlace, useRestoredPlace } from '../utils/notePlace';
@@ -324,6 +325,7 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
                         <ItemColorButton items={[{ type: 'card', id: currentCard.card_id }]} label={null} className="card-tool" />
                         <SpanishMarkupButton card={currentCard} />
                         <AudioPausesButton card={currentCard} />
+                        <NotePropertiesButton card={currentCard} disabled={noConnection} disabledTitle="Needs a connection" />
                     </div>
                 </div>
 

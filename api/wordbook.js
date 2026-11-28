@@ -596,7 +596,8 @@ function compareItemOrder(a, b) {
 /// Returns typed objects so the UI can tell words and cards apart:
 ///   word -> { type: "word", id: <word>,    title: <word> }
 ///   card -> { type: "card", id: <card_id>, title: <card title>, preview: <text>,
-///             changed: <when the note was last saved> }
+///             changed: <when the note was last saved>,
+///             properties?: { key: value } (only when it has some; card-properties.js) }
 /// Card titles/previews are resolved from the dictionary_cards table (single
 /// source of truth) rather than denormalized onto the membership row, so editing
 /// a card updates it in every wordbook.
@@ -650,6 +651,7 @@ function _listOfWords(userName, wordbookName, limit = 0) {
                                 title: summary.title ? summary.title : "(untitled card)",
                                 preview: summary.preview || "",
                                 changed: summary.changed || null,
+                                ...(summary.properties ? { properties: summary.properties } : {}),
                                 ...extra,
                             };
                         }
