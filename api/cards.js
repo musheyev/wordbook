@@ -146,6 +146,8 @@ function getCard(userIdToken, cardId) {
                             // it with its offline edits, so the latest change
                             // wins (web/src/client/offline/outbox.js).
                             updated_datetime: data.Item.updated_datetime || null,
+                            // Its key/value properties (card-properties.js).
+                            properties: data.Item.properties || {},
                         });
                     })
                     .catch((err) => reject(err));
@@ -290,7 +292,8 @@ function _previewText(html) {
     return text.length > PREVIEW_LENGTH ? text.substring(0, PREVIEW_LENGTH) + "…" : text;
 }
 
-// Given a set of card ids, return { card_id: { title, preview, changed } }
+// Given a set of card ids, return { card_id: { title, preview, changed,
+// properties } }
 // (`changed`: when the note was last saved, for the desktop List view's
 // date). Used by
 // wordbook.js to resolve titles and previews for item lists without
@@ -309,8 +312,8 @@ function _getCardSummaries(userName, cardIds) {
                 .get({
                     TableName: CARDS_TABLE,
                     Key: { user_name: userName, card_id: cardId },
-                    ProjectionExpression: "card_id, #title, #content, updated_datetime",
-                    ExpressionAttributeNames: { "#title": "title", "#content": "content" },
+                    ProjectionExpression: "card_id, #title, #content, updated_datetime, #props",
+                    ExpressionAttributeNames: { "#title": "title", "#content": "content", "#props": "properties" },
                 })
                 .promise()
                 .then((data) => (data.Item ? data.Item : null))
@@ -325,6 +328,7 @@ function _getCardSummaries(userName, cardIds) {
                         title: item.title || "",
                         preview: _previewText(item.content),
                         changed: item.updated_datetime || null,
+                        properties: item.properties || null,
                     };
                 }
             });
