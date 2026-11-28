@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 //
 //   cards  a box per note or word, with its first lines (the default)
 //   list   one row per note or word: colour, title, first line, tags, date
+//   grid   notes placed in columns and/or rows by their properties
+//          (NotebookGrid, utils/gridSetup.js)
 //
 // More views can be added here later; the menu lists whatever is in
 // NOTEBOOK_VIEWS, each with its one-line description.
@@ -18,6 +20,7 @@ import { useCallback, useEffect, useState } from 'react';
 export const NOTEBOOK_VIEWS = [
     { key: 'cards', label: 'Cards', description: 'A box per note, with its first lines', icon: 'th large' },
     { key: 'list', label: 'List', description: 'One row per note: title, first line, tags, date', icon: 'list' },
+    { key: 'grid', label: 'Grid', description: 'Notes in columns and rows by their properties', icon: 'columns' },
 ];
 export const DEFAULT_NOTEBOOK_VIEW = 'cards';
 
