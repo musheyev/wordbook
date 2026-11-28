@@ -28,9 +28,19 @@
 //       parsed as Markdown, since pipes-as-text is never what anyone wants.
 //
 // Either way, pasting inside a code block stays literal text.
+//
+// Formulas: a normal paste turns \[ … \] and \( … \) into real formulas
+// (latexPaste.js, through ProseMirror's transformPasted). A paste handled
+// here never reaches that step, so it's done here too: the Markdown is
+// parsed into document nodes (editor.markdown.parse), the same formula step
+// (convertFragment) runs over them, and the result is inserted. Before
+// parsing, latexText.js keeps the brackets' backslashes, which Markdown
+// would otherwise swallow.
 
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { convertFragment } from './latexPaste';
+import { protectLatexForMarkdown } from './latexText';
 
 /**
  * A Markdown pipe table: a line with at least one "|", followed by the
@@ -78,7 +88,17 @@ export const MarkdownPaste = Extension.create({
                         const plainTextTable = !hasHtml && containsPipeTable(text);
                         if (!markdownMode && !plainTextTable) return false;
 
-                        editor.commands.insertContent(text, { contentType: 'markdown' });
+                        const markdown = protectLatexForMarkdown(text);
+                        try {
+                            // Markdown -> document nodes -> formulas made real.
+                            const doc = editor.schema.nodeFromJSON(editor.markdown.parse(markdown));
+                            const content = convertFragment(doc.content, null, editor.schema);
+                            editor.commands.insertContent(content.toJSON());
+                        } catch (e) {
+                            // Something the steps above couldn't handle: paste
+                            // the Markdown the plain way (formulas stay text).
+                            editor.commands.insertContent(markdown, { contentType: 'markdown' });
+                        }
                         return true;
                     },
                 },
