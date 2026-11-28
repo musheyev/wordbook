@@ -109,6 +109,29 @@ export function placeItems(items, colKey, rowKey) {
 /** A cell's id from its column and row values. */
 export const cellId = (col, row) => `${col}\u0001${row}`;
 
+/**
+ * A note's properties after moving it to the cell (col, row): the grid's
+ * keys set to the cell's values (NONE removes the key, any spelling),
+ * everything else kept.
+ * @param {Object<string,string>|undefined} properties
+ * @param {string|null} colKey
+ * @param {string} col
+ * @param {string|null} rowKey
+ * @param {string} row
+ * @returns {Object<string,string>}
+ */
+export function movedProperties(properties, colKey, col, rowKey, row) {
+    const next = { ...(properties || {}) };
+    const setKey = (key, value) => {
+        if (!key) return;
+        Object.keys(next).forEach((k) => { if (k.toLowerCase() === key.toLowerCase()) delete next[k]; });
+        if (value !== NONE) next[key] = value;
+    };
+    setKey(colKey, col);
+    setKey(rowKey, row);
+    return next;
+}
+
 // ---- Saved setup (this computer) ----
 const KEY = 'notebook-grids';
 const EMPTY = { cols: null, rows: null, orders: {}, hideNone: {} };

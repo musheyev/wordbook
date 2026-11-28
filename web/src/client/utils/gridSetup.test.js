@@ -40,3 +40,11 @@ test('one key: the other axis is all NONE (lanes)', () => {
     assert.deepEqual(cells.get(cellId('To do', NONE)).map((n) => n.id), ['a', 'c']);
     assert.equal(laneOf(notes[0], null), NONE);
 });
+
+test('movedProperties sets the cell\'s values and keeps other keys', async () => {
+    const { movedProperties } = await import('./gridSetup.js');
+    const props = { status: 'To do', Client: 'PERCH', Owner: 'Mitch' };
+    assert.deepEqual(movedProperties(props, 'Status', 'Done', 'Client', 'PERCH'), { Client: 'PERCH', Owner: 'Mitch', Status: 'Done' });
+    assert.deepEqual(movedProperties(props, 'Status', NONE, null, NONE), { Client: 'PERCH', Owner: 'Mitch' });
+    assert.deepEqual(movedProperties(undefined, null, NONE, 'Client', 'AltCredit'), { Client: 'AltCredit' });
+});

@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
-import { fetchPropertyNames } from '../actions';
 import {
-    NONE, notebookKeys, axisValues, placeItems, cellId,
+    DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
+} from '@dnd-kit/core';
+import { fetchPropertyNames, saveCardProperties, SET_CARD_PROPERTIES } from '../actions';
+import {
+    NONE, notebookKeys, axisValues, placeItems, cellId, laneOf, movedProperties,
 } from '../utils/gridSetup';
 import GridArrange from './GridArrange';
 
@@ -21,8 +24,37 @@ import GridArrange from './GridArrange';
 // follow the notebook's sort. The setup is per notebook (utils/gridSetup.js).
 //
 // Only notes have properties, so words aren't placed here (a line says so).
+//
+// Dragging (dnd-kit; `canDrag`, off while selecting): pick up a note and
+// drop it in another cell or lane to give it that cell's values. The target
+// is highlighted and a line under the note says what will change ("Status:
+// In progress → Waiting · Client stays PERCH"). Dropping on No value
+// removes that property; keys not in the grid are kept. The note moves at
+// once (SET_CARD_PROPERTIES) and is saved; if saving fails it moves back and
+// a message says so. A short drag (under 5px) is still a click that opens it.
 
 const laneLabel = (v) => (v === NONE ? <span className="nb-grid__none">No value</span> : v);
+const laneText = (v) => (v === NONE ? 'No value' : v);
+const splitCell = (id) => { const [col, row] = String(id).split('\u0001'); return { col, row }; };
+
+// A note that can be picked up. The wrapper takes the pointer (the tile
+// inside is a link: a click still opens it; the browser's own link drag is
+// turned off so it doesn't fight with this one).
+function DraggableNote({ item, disabled, children }) {
+    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id, data: { item }, disabled });
+    return (
+        <div ref={setNodeRef} {...(disabled ? {} : listeners)} {...(disabled ? {} : attributes)}
+            className={`nb-grid__drag${isDragging ? ' is-dragging' : ''}`} onDragStart={(e) => e.preventDefault()}>
+            {children}
+        </div>
+    );
+}
+
+// A cell or lane a note can be dropped in (id: cellId(col, row)).
+function DropZone({ id, className, as: Tag = 'div', children }) {
+    const { setNodeRef, isOver } = useDroppable({ id });
+    return <Tag ref={setNodeRef} className={`${className}${isOver ? ' is-over' : ''}`}>{children}</Tag>;
+}
 
 /**
  * @param {object} props
@@ -30,9 +62,19 @@ const laneLabel = (v) => (v === NONE ? <span className="nb-grid__none">No value<
  * @param {Object} props.setup the notebook's grid setup (useGridSetup)
  * @param {(change: Object|Function) => void} props.onSetup
  * @param {(item: Object) => React.ReactNode} props.renderTile one note
+ * @param {boolean} [props.canDrag] notes can be dragged to other cells
  */
-export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
+export default function NotebookGrid({ items, setup, onSetup, renderTile, canDrag = true }) {
     const dispatch = useDispatch();
+    const [dragging, setDragging] = useState(null); // the note being dragged
+    const [overId, setOverId] = useState(null); // the cell it's over
+    const [moveError, setMoveError] = useState('');
+    // A press that moves 5px starts a drag; less is a click. Keyboard too:
+    // focus a note, Space to pick up, arrows to move, Space to drop.
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+        useSensor(KeyboardSensor),
+    );
     // Your keys and values on all notes (for the key menus and Arrange's
     // suggestions): [{ key, count, values: [{ value, count }] }].
     const [accountNames, setAccountNames] = useState([]);
@@ -100,9 +142,9 @@ export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
                         <React.Fragment key={r}>
                             <div className="nb-grid__rowhead">{laneLabel(r)} <span className="nb-grid__count">{countRow(r)}</span></div>
                             {colValues.map((c) => (
-                                <div key={c} className="nb-grid__cell">
-                                    {inCell(c, r).map((item) => <div key={item.id}>{renderTile(item)}</div>)}
-                                </div>
+                                <DropZone key={c} id={cellId(c, r)} className="nb-grid__cell">
+                                    {inCell(c, r).map((item) => <DraggableNote key={item.id} item={item} disabled={!canDrag}>{renderTile(item)}</DraggableNote>)}
+                                </DropZone>
                             ))}
                         </React.Fragment>
                     ))}
@@ -114,10 +156,10 @@ export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
             <div className="nb-grid__scroll">
                 <div className="nb-lanes">
                     {colValues.map((c) => (
-                        <section key={c} className={`nb-lane${c === NONE ? ' nb-lane--none' : ''}`}>
+                        <DropZone as="section" key={c} id={cellId(c, NONE)} className={`nb-lane${c === NONE ? ' nb-lane--none' : ''}`}>
                             <h3 className="nb-lane__head">{laneLabel(c)} <span className="nb-grid__count">{countCol(c)}</span></h3>
-                            {inCell(c, NONE).map((item) => <div key={item.id}>{renderTile(item)}</div>)}
-                        </section>
+                            {inCell(c, NONE).map((item) => <DraggableNote key={item.id} item={item} disabled={!canDrag}>{renderTile(item)}</DraggableNote>)}
+                        </DropZone>
                     ))}
                 </div>
             </div>
@@ -126,16 +168,54 @@ export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
         body = (
             <div className="nb-rlanes">
                 {rowValues.map((r) => (
-                    <section key={r} className="nb-rlane">
+                    <DropZone as="section" key={r} id={cellId(NONE, r)} className="nb-rlane">
                         <h3 className="nb-rlane__head">{laneLabel(r)} <span className="nb-grid__count">{countRow(r)}</span></h3>
                         <div className="nb-rlane__body">
-                            {inCell(NONE, r).map((item) => <div key={item.id} className="nb-rlane__item">{renderTile(item)}</div>)}
+                            {inCell(NONE, r).map((item) => (
+                                <div key={item.id} className="nb-rlane__item">
+                                    <DraggableNote item={item} disabled={!canDrag}>{renderTile(item)}</DraggableNote>
+                                </div>
+                            ))}
                         </div>
-                    </section>
+                    </DropZone>
                 ))}
             </div>
         );
     }
+
+    // What dropping the dragged note on `id` would change, in words.
+    const changeText = (item, id) => {
+        if (!item || !id) return '';
+        const { col, row } = splitCell(id);
+        const parts = [];
+        const say = (key, from, to) => {
+            if (!key) return;
+            parts.push(from === to ? `${key} stays ${laneText(from)}` : `${key}: ${laneText(from)} → ${to === NONE ? 'No value (removed)' : to}`);
+        };
+        const from = splitCell(cellId(laneOf(item, cols), laneOf(item, rows)));
+        say(cols, from.col, col);
+        say(rows, from.row, row);
+        return parts.join(' · ');
+    };
+
+    const onDragEnd = async ({ active, over }) => {
+        setDragging(null);
+        setOverId(null);
+        const item = active && active.data.current && active.data.current.item;
+        if (!item || !over) return;
+        const { col, row } = splitCell(over.id);
+        const before = item.properties || {};
+        const next = movedProperties(before, cols, col, rows, row);
+        if (JSON.stringify(next) === JSON.stringify(before)) return; // same cell
+        setMoveError('');
+        dispatch({ type: SET_CARD_PROPERTIES, payload: { cardId: item.id, properties: next } });
+        try {
+            await dispatch(saveCardProperties(item.id, next));
+        } catch (e) {
+            dispatch({ type: SET_CARD_PROPERTIES, payload: { cardId: item.id, properties: before } });
+            setMoveError(`Couldn’t move “${item.title}”: it wasn’t saved. Check your connection and try again.`);
+        }
+    };
 
     return (
         <div className="nb-grid">
@@ -149,7 +229,22 @@ export default function NotebookGrid({ items, setup, onSetup, renderTile }) {
                 <GridArrange setup={setup} onSetup={onSetup} colValues={colValues} rowValues={rowValues}
                     countCol={countCol} countRow={countRow} suggestionsFor={suggestionsFor} />
             </div>
-            {body}
+            {moveError && <div className="nb-grid__error" role="alert">{moveError}</div>}
+            <DndContext sensors={sensors}
+                onDragStart={({ active }) => { setMoveError(''); setDragging(active.data.current && active.data.current.item); }}
+                onDragOver={({ over }) => setOverId(over ? over.id : null)}
+                onDragCancel={() => { setDragging(null); setOverId(null); }}
+                onDragEnd={onDragEnd}>
+                {body}
+                <DragOverlay dropAnimation={null}>
+                    {dragging && (
+                        <div className="nb-grid__overlay">
+                            {renderTile(dragging)}
+                            {overId && <div className="nb-grid__change">{changeText(dragging, overId)}</div>}
+                        </div>
+                    )}
+                </DragOverlay>
+            </DndContext>
             {words > 0 && (cols || rows) && (
                 <div className="nb-grid__words">
                     {words === 1 ? '1 word isn’t' : `${words} words aren’t`} placed in the grid: only notes have properties.

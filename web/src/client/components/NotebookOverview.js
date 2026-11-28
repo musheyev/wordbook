@@ -266,7 +266,8 @@ export default function NotebookOverview({
 
     let grid = null;
     if (shown.length > 0 && view === 'grid') {
-        grid = <NotebookGrid items={shownItems} setup={gridSetup} onSetup={setGridSetup} renderTile={tile} />;
+        grid = <NotebookGrid items={shownItems} setup={gridSetup} onSetup={setGridSetup} renderTile={tile}
+            canDrag={!selection.selecting} />;
     } else if (shown.length > 0 && sort === 'color') {
         const byKey = new Map(shown.map((r) => [keyOf(r.item), r]));
         grid = colorGroups(shownItems, colors).map(({ color, items: groupItems }) => (
