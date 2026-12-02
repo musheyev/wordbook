@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { toDay, fromDay, weekday, todayDate } from '../utils/projectSchedule';
+import { toDay, fromDay, weekday, todayDate, lengthLabel } from '../utils/projectSchedule';
 import { placeFromRows } from '../utils/projectArrange';
 import { projectColor } from '../utils/projectColors';
 import GripIcon from './GripIcon';
@@ -477,7 +477,7 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
     const open = () => (selection ? selection.toggle(task.id) : onOpen(task));
-    const label = dates ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${task.days} ${task.days === 1 ? 'day' : 'days'}` : task.name;
+    const label = dates ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}` : task.name;
     return (
         <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}`} style={{ height: ROW_H }}>
             <div className="pg__cells" style={{ width: tableW }}>
@@ -507,7 +507,7 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                         case 'start':
                             return <div key={c.key} className="pg__td pg__td--dim" data-col="start" style={{ width: c.w }}>{dates ? shortDate(dates.start) : ''}</div>;
                         case 'days':
-                            return <div key={c.key} className="pg__td pg__td--dim" data-col="days" style={{ width: c.w }}>{task.days}</div>;
+                            return <div key={c.key} className="pg__td pg__td--dim" data-col="days" style={{ width: c.w }}>{lengthLabel(task)}</div>;
                         case 'who':
                             return <div key={c.key} className="pg__td" data-col="who" style={{ width: c.w }}><Person name={task.who} /></div>;
                         default:

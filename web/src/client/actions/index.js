@@ -1908,6 +1908,7 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     name: task.name, days: task.days, after: task.after || [], start: task.start || null,
     who: task.who || '', notes: (task.notes || []).map(({ type, id: noteId }) => ({ type, id: noteId })), order: task.order,
     color: task.color || null,
+    unit: task.unit === 'hours' ? 'hours' : 'days',
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {
@@ -1928,7 +1929,7 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
       ...(old || { group: null, order: topLevelMax(state, projectId) + 1 }),
       ...body, id, projectId, notes: task.notes || [],
       order: old ? old.order : topLevelMax(state, projectId) + 1,
-      start: body.after.length ? null : body.start,
+      start: body.start,   // a waiting task's own date means "not before"
     };
     dispatch({ type: TASKS_SAVED, payload: [local] });
     queueProjectChange(isNew
