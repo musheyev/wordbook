@@ -168,10 +168,15 @@ function cleanTask(input) {
     }
     const after = [...new Set(afterList)];
 
-    // Only a task that waits for nothing has a start of its own.
+    // A task that waits for nothing needs a start. One that waits may have
+    // one too, meaning "not before": it starts when what it waits for ends,
+    // or on this date, whichever is later. Without one, it starts right away.
     let start = null;
     if (!after.length) {
         if (!isDate(body.start)) throw new ProjectError(400, "Choose a start date.");
+        start = body.start;
+    } else if (body.start != null && body.start !== "") {
+        if (!isDate(body.start)) throw new ProjectError(400, "Choose a real “not before” date.");
         start = body.start;
     }
 
@@ -487,8 +492,9 @@ async function deleteTask(userName, projectId, taskId, starts, changedAtValue) {
             const start = given[row.task_id];
             fields.start = isDate(start) ? start : (gone.start || new Date().toISOString().slice(0, 10));
         }
-        const { name, days, after, start, who, notes, order, group } = fields;
-        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group }, row.created_at)));
+        // Everything else stays as it was (its colour and unit too).
+        const { name, days, after, start, who, notes, order, group, color, unit } = fields;
+        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit }, row.created_at)));
     }
     await deleteKeys(userName, [gone.item_key]);
     return { changed };

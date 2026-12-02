@@ -1,9 +1,11 @@
 // My Projects: works out when each task starts and ends.
 //
 // A task is stored with how many workdays it takes (`days`) and what it
-// waits for (`after`, ids of other tasks in the project). Only a task that
-// waits for nothing has a `start` of its own. Every other task starts on the
-// first workday after the last task it waits for ends. Because those dates
+// waits for (`after`, ids of other tasks in the project). A task that waits
+// for nothing has a `start` of its own. Every other task starts when the
+// last task it waits for ends; it may also have a `start`, meaning "not
+// before": then it starts on the later of the two (decided). An arrow is
+// never broken: a task never starts before what it waits for is done. Because those dates
 // are worked out here each time (not saved), changing one task's length
 // moves every task after it at once.
 //
@@ -149,6 +151,9 @@ export function schedule(tasks, { today = todayDate(), holidays = [] } = {}) {
             const last = before.map(place).reduce((a, b) => (b.end * SLOTS + b.endAt > a.end * SLOTS + a.endAt ? b : a));
             if (last.endAt >= SLOTS) start = nextWorkday(last.end + 1, off);   // ended with the day: next workday
             else { start = last.end; from = last.endAt; }                       // ended mid-day: same day, from then
+            // "Not before" a later date: wait for that day, from its beginning.
+            const notBefore = task.start ? nextWorkday(toDay(task.start), off) : null;
+            if (notBefore != null && notBefore > start) { start = notBefore; from = 0; }
         } else {
             start = nextWorkday(toDay(task.start || today), off);
         }

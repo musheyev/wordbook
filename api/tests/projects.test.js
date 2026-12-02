@@ -72,10 +72,13 @@ test("cleanTask: a task that waits for nothing needs a start", () => {
     assert.deepEqual(t, { name: "Plan", days: 5, after: [], start: MON, who: "Mike", notes: [{ type: "card", id: "n1" }], order: 0 });
 });
 
-test("cleanTask: a waiting task has no start of its own", () => {
+test("cleanTask: a waiting task may have a “not before” date", () => {
     const t = projects.cleanTask({ name: "Pick", days: 3, after: ["a", "a"], start: MON });
     assert.deepEqual(t.after, ["a"]);
-    assert.equal(t.start, null);
+    assert.equal(t.start, MON);
+    assert.equal(projects.cleanTask({ name: "Pick", days: 3, after: ["a"], start: null }).start, null);
+    assert.equal(projects.cleanTask({ name: "Pick", days: 3, after: ["a"], start: "" }).start, null);
+    assert.throws(() => projects.cleanTask({ name: "Pick", days: 3, after: ["a"], start: "2026-02-30" }), /not before/);
 });
 
 test("cleanTask: refuses bad days, dates and links", () => {
@@ -106,6 +109,14 @@ test("a task's unit is saved, kept by edits that leave it out", async () => {
     assert.equal((await projects.updateTask(USER, p.id, a.id, base)).unit, "hours");
     assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, unit: "days" })).unit, "days");
     assert.equal((await projects.listAll(USER)).tasks.find((x) => x.id === a.id).unit, "days");
+});
+
+test("deleting a task keeps the colour and unit of the tasks that waited for it", async () => {
+    const { p, a, b } = await abc();
+    await projects.updateTask(USER, p.id, b.id, { name: "B", days: 0.5, after: [a.id], color: "pink", unit: "hours" });
+    const { changed } = await projects.deleteTask(USER, p.id, a.id, { [b.id]: MON });
+    const kept = changed.find((t) => t.id === b.id);
+    assert.deepEqual([kept.color, kept.unit, kept.days, kept.start], ["pink", "hours", 0.5, MON]);
 });
 
 test("makesLoop", () => {

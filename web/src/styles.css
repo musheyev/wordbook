@@ -4901,13 +4901,19 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__body { padding: 10px 16px 14px; overflow-y: auto; }
 .ptw__row { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
 .ptw__row--wrap { flex-wrap: wrap; }
+/* Starts, for a task that waits: "When … ends" or "Not before [date]". */
+.ptw__row--top { align-items: flex-start; }
+.ptw__row--top > .ptw__k { padding-top: 4px; }
+.ptw__starts { display: flex; flex-direction: column; gap: 6px; }
+.ptw__choice { display: inline-flex; align-items: center; gap: 7px; font-size: 0.9rem; color: var(--cb-ink); cursor: pointer; }
+.ptw__choice input[type="radio"] { margin: 0; }
+.ptw__choice .ptw__input:disabled { opacity: 0.5; }
 .ptw__k { width: 78px; flex: none; color: var(--cb-ink-3); font-size: 0.85rem; }
 .ptw__input { font: inherit; font-size: 0.92rem; padding: 5px 9px; border: 1px solid var(--cb-border-strong); border-radius: 7px; background: var(--cb-bg); color: var(--cb-ink); min-width: 0; }
 .ptw__input:focus { outline: none; border-color: var(--cb-accent); box-shadow: 0 0 0 3px #dbe6fd; }
 .ptw__input--wide { flex: 1; }
 .ptw__input--days { width: 72px; }
 .ptw__unit { width: auto; padding-right: 4px; }
-.ptw__locked { padding: 5px 9px; border: 1px dashed var(--cb-border-strong); border-radius: 7px; background: var(--cb-surface); color: var(--cb-ink-2); font-size: 0.9rem; }
 .ptw__hint { color: var(--cb-ink-3); font-size: 0.85rem; }
 .ptw__chip { display: inline-flex; align-items: center; gap: 4px; background: var(--cb-accent-weak); color: var(--cb-accent); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.85rem; font-weight: 700; max-width: 100%; }
 .ptw__chip--note { background: #eef1f5; color: var(--cb-ink-2); }

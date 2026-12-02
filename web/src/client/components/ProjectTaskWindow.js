@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { saveTask, deleteTask, openNoteWindow } from '../actions';
 import {
     schedule, movesWith, makesLoop, startsAfterDeleting, todayDate, amountOf, daysFrom, HOURS_A_DAY,
+    toDay, fromDay, nextWorkday, holidaySet,
 } from '../utils/projectSchedule';
 import { noteLinkHref } from '../utils/noteLinks';
 import { Person, personColor, shortDate } from './ProjectGantt';
@@ -20,17 +21,18 @@ import ColorSwatches from './ColorSwatches';
 //   Task       [Order cabinets              ]
 //   Who        [Mi|            ]  ← names used before are offered
 //   Waits for  (Pick cabinets ×)  [+ Add ▾]
-//   Starts     Nov 30 · when Pick cabinets ends
+//   Starts     (●) When Pick cabinets ends · Nov 30
+//              ( ) Not before [Dec 10]
 //   Takes      [14] [days ▾]   ends Dec 17     ← or [4] [hours ▾]; 8 hours a day
 //   Notes      (Cabinet quotes ×)  🔗 Add link
 //   Colour     (● Same as group) ● ● ● ● ● ● ● ●
 //   If this changes, Install cabinets and Paint move with it.
 //   [Delete task]                          [Cancel] [Save]
 //
-// Nothing is saved until Save. "Starts" is a date only for a task that
-// waits for nothing; one that waits starts the workday after the last thing
-// it waits for ends (utils/projectSchedule.js), so it shows that instead.
-// Removing the last "waits for" keeps the start it had.
+// Nothing is saved until Save. "Starts" is a date for a task that waits for
+// nothing. One that waits starts when the last thing it waits for ends
+// (utils/projectSchedule.js), or, with "Not before", on the later of that
+// and its own date. Removing the last "waits for" keeps the start it had.
 
 /**
  * @param {object} props
@@ -83,6 +85,11 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const withDraft = useMemo(() => [...others, { ...draft, days: draftDays, id: selfId }], [others, draft, draftDays, selfId]);
     const placed = useMemo(() => schedule(withDraft, { holidays }), [withDraft, holidays]);
     const mine = placed.get(selfId);
+    // When it would start with no "not before" date: for the first choice under Starts.
+    const plain = useMemo(
+        () => (draft.after.length && draft.start ? schedule(withDraft.map((t) => (t.id === selfId ? { ...t, start: null } : t)), { holidays }).get(selfId) : mine),
+        [withDraft, selfId, holidays, draft.after.length, draft.start, mine],
+    );
     const nameOf = (id) => (others.find((t) => t.id === id) || {}).name || '';
     const set = (fields) => setDraft((d) => ({ ...d, ...fields }));
 
@@ -98,6 +105,14 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const lastBefore = draft.after.length && mine
         ? draft.after.map((id) => ({ id, end: (placed.get(id) || {}).end || '' })).sort((a, b) => b.end.localeCompare(a.end))[0]
         : null;
+    // Why a "not before" date isn't the start: what it waits for ends later, or it's a day off.
+    const notBeforeNote = (() => {
+        if (!draft.after.length || !draft.start || !mine) return '';
+        const workday = fromDay(nextWorkday(toDay(draft.start), holidaySet(holidays)));
+        if (mine.start > workday) return `${nameOf(lastBefore.id)} ends later, so it starts ${shortDate(mine.start)}.`;
+        if (workday !== draft.start) return `That's not a workday, so it starts ${shortDate(mine.start)}.`;
+        return '';
+    })();
     const moving = draft.id ? movesWith(allTasks.filter((t) => t.projectId === projectId), draft.id).map(nameOf) : [];
 
     const openNote = (n) => {
@@ -196,11 +211,25 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     {!draft.after.length && !canWaitFor.length && <span className="ptw__hint">Nothing else in this project yet</span>}
                 </div>
 
-                <div className="ptw__row">
+                <div className={`ptw__row${draft.after.length ? ' ptw__row--top' : ''}`}>
                     <span className="ptw__k">Starts</span>
                     {draft.after.length ? (
-                        <span className="ptw__locked" title="Set by what it waits for">
-                            {mine ? shortDate(mine.start) : ''}{lastBefore ? ` · when ${nameOf(lastBefore.id)} ends` : ''}
+                        <span className="ptw__starts" role="radiogroup" aria-label="Starts">
+                            <label className="ptw__choice">
+                                <input type="radio" name="ptw-starts" checked={!draft.start} onChange={() => set({ start: null })}
+                                    aria-label={`When ${lastBefore ? nameOf(lastBefore.id) : 'it'} ends`} />
+                                When {lastBefore ? nameOf(lastBefore.id) : 'it'} ends{plain ? ` · ${shortDate(plain.start)}` : ''}
+                            </label>
+                            <label className="ptw__choice">
+                                {/* Picking it starts from that same date, so nothing moves until the date is changed. */}
+                                <input type="radio" name="ptw-starts" checked={!!draft.start} aria-label="Not before a date"
+                                    onChange={() => set({ start: plain ? plain.start : todayDate() })} />
+                                Not before
+                                <input type="date" className="ptw__input" value={draft.start || ''} disabled={!draft.start}
+                                    aria-label="Not before"
+                                    onChange={(e) => { if (e.target.value) set({ start: e.target.value }); }} />
+                            </label>
+                            {notBeforeNote && <span className="ptw__hint">{notBeforeNote}</span>}
                         </span>
                     ) : (
                         <input type="date" className="ptw__input" value={draft.start || ''} required

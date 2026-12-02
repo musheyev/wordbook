@@ -1929,7 +1929,7 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
       ...(old || { group: null, order: topLevelMax(state, projectId) + 1 }),
       ...body, id, projectId, notes: task.notes || [],
       order: old ? old.order : topLevelMax(state, projectId) + 1,
-      start: body.after.length ? null : body.start,
+      start: body.start,   // a waiting task's own date means "not before"
     };
     dispatch({ type: TASKS_SAVED, payload: [local] });
     queueProjectChange(isNew

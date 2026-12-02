@@ -190,3 +190,27 @@ test('a length shows the way it was typed', async () => {
     assert.equal(daysFrom(12, 'hours'), 1.5);
     assert.equal(daysFrom(2, 'days'), 2);
 });
+
+test('"not before": a waiting task starts on the later of its date and what it waits for', () => {
+    const placed = schedule([
+        { id: 'a', days: 3, after: [], start: MON },                       // Mon–Wed
+        { id: 'late', days: 2, after: ['a'], start: '2026-11-23' },        // not before next Mon
+        { id: 'early', days: 2, after: ['a'], start: '2026-11-17' },       // date already passed: Thu
+        { id: 'next', days: 1, after: ['late'] },                          // follows the moved task
+        { id: 'wkend', days: 1, after: ['a'], start: '2026-11-21' },       // a Saturday: the Monday
+    ]);
+    assert.deepEqual(placed.get('late'), { start: '2026-11-23', end: '2026-11-24' });
+    assert.deepEqual(placed.get('early'), { start: '2026-11-19', end: '2026-11-20' });
+    assert.deepEqual(placed.get('next'), { start: '2026-11-25', end: '2026-11-25' });
+    assert.deepEqual(placed.get('wkend'), { start: '2026-11-23', end: '2026-11-23' });
+});
+
+test('"not before" the same day as a mid-day end keeps the mid-day start', () => {
+    const placed = schedule([
+        { id: 'a', days: 0.5, after: [], start: MON },
+        { id: 'b', days: 0.5, after: ['a'], start: MON },
+        { id: 'c', days: 0.5, after: ['b'] },
+    ]);
+    assert.deepEqual(placed.get('b'), { start: MON, end: MON });
+    assert.deepEqual(placed.get('c'), { start: '2026-11-17', end: '2026-11-17' });
+});
