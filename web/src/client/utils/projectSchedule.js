@@ -270,3 +270,23 @@ export function lengthLabel(task, { long = false } = {}) {
     if (task.unit === 'hours') return long ? `${amount} ${amount === '1' ? 'hour' : 'hours'}` : `${amount}h`;
     return long ? `${amount} ${amount === '1' ? 'day' : 'days'}` : amount;
 }
+
+/**
+ * The days a chart shows (on screen and in Excel): from 2 days before today
+ * or the first task, whichever is earlier, to a Sunday at least `after` days
+ * past today or the last task. Starting close to today (decided) leaves
+ * little empty space on the left; days further back are scrolled to, not shown.
+ *
+ * @param {Array<{start: string, end: string}>} placedList the shown tasks' dates
+ * @param {number} today a day number
+ * @param {{after?: number}} [options] days to show past the end
+ * @returns {{first: number, last: number, count: number}} day numbers
+ */
+export function chartRange(placedList, today, { after = 10 } = {}) {
+    const starts = placedList.map((p) => toDay(p.start));
+    const ends = placedList.map((p) => toDay(p.end));
+    const first = Math.min(today, ...starts) - 2;
+    let last = Math.max(today, ...ends) + after;
+    while (weekday(last) !== 0) last += 1;
+    return { first, last, count: last - first + 1 };
+}
