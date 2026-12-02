@@ -20,7 +20,7 @@
 // ExcelJS builds the file in the browser; this file (and ExcelJS, ~1 MB) is
 // only loaded when someone clicks "Export to Excel".
 import ExcelJS from 'exceljs/dist/exceljs.min.js';
-import { toDay, fromDay, weekday, todayDate, lengthLabel } from './projectSchedule';
+import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange } from './projectSchedule';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const TABLE = [
@@ -52,16 +52,6 @@ const excelDate = (date) => {
     return new Date(Date.UTC(y, m - 1, d));
 };
 
-/** The days shown: a Monday a little before the first start to a Sunday a little after the last end. */
-function dayRange(placed, today) {
-    const starts = [...placed.values()].map((p) => toDay(p.start));
-    const ends = [...placed.values()].map((p) => toDay(p.end));
-    let first = Math.min(today, ...starts) - 3;
-    let last = Math.max(today, ...ends) + 3;
-    while (weekday(first) !== 1) first -= 1;
-    while (weekday(last) !== 0) last += 1;
-    return { first, last, count: last - first + 1 };
-}
 
 /**
  * Which rows Excel should hide: those under a folded group or project.
@@ -104,7 +94,7 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays })
     });
 
     const today = toDay(todayDate());
-    const range = dayRange(placed, today);
+    const range = chartRange([...placed.values()], today, { after: 3 });
     const off = new Map((holidays || []).map((h) => [toDay(h.date), h.name || 'Holiday']));
     const isOff = (day) => weekday(day) === 0 || weekday(day) === 6 || off.has(day);
     const col = (day) => FIRST_DAY_COL + (day - range.first);

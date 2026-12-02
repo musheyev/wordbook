@@ -214,3 +214,14 @@ test('"not before" the same day as a mid-day end keeps the mid-day start', () =>
     assert.deepEqual(placed.get('b'), { start: MON, end: MON });
     assert.deepEqual(placed.get('c'), { start: '2026-11-17', end: '2026-11-17' });
 });
+
+test('chartRange: starts 2 days before today or the first task; ends on a Sunday', async () => {
+    const { chartRange } = await import('./projectSchedule.js');
+    const today = toDay('2026-12-02');                                            // a Wednesday
+    const r = chartRange([{ start: '2026-12-07', end: '2026-12-18' }], today);
+    assert.equal(fromDay(r.first), '2026-11-30');
+    assert.equal(fromDay(r.last), '2027-01-03');                                 // Dec 18 + 10 → Mon Dec 28 → that Sunday
+    const early = chartRange([{ start: '2026-11-16', end: '2026-11-20' }], today, { after: 3 });
+    assert.equal(fromDay(early.first), '2026-11-14');
+    assert.equal(chartRange([], today).first, today - 2);
+});

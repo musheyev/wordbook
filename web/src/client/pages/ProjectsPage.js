@@ -92,6 +92,14 @@ function Projects() {
     const project = projectId ? projects.find((p) => p.id === projectId) : null;
     const colorOf = (id) => projectColor(Math.max(0, projects.findIndex((p) => p.id === id)));
     const placed = useMemo(() => schedule(tasks, { holidays }), [tasks, holidays]);
+    // The dates of the tasks on this page only. A project's page shows one
+    // project, so its chart (and Excel file) starts and ends with its own
+    // tasks, not with another project's.
+    const shownPlaced = useMemo(() => {
+        if (!projectId) return placed;
+        const mine = new Set(tasks.filter((t) => t.projectId === projectId).map((t) => t.id));
+        return new Map([...placed].filter(([id]) => mine.has(id)));
+    }, [placed, tasks, projectId]);
     /** What a task in this project looks like with no colour of its own: its group's colour, else the project's. */
     const autoColorOf = (pid, task) => {
         const group = task && task.group ? groups.find((g) => g.id === task.group) : null;
@@ -190,7 +198,7 @@ function Projects() {
                 // Every row, folded or not: what's folded here is folded in Excel too.
                 rows: buildRows(new Set()),
                 folded: foldedSet,
-                placed, holidays,
+                placed: shownPlaced, holidays,
             });
         } catch (err) {
             setError('Couldn’t make the Excel file. Please try again.');
@@ -318,7 +326,7 @@ function Projects() {
                     No tasks yet. <button type="button" className="projects-page__link" onClick={newTask}>Add the first task</button>.
                 </div>
             ) : (
-                <ProjectGantt rows={rows} placed={placed} selectedId={windowFor && windowFor.task ? windowFor.task.id : null}
+                <ProjectGantt rows={rows} placed={shownPlaced} selectedId={windowFor && windowFor.task ? windowFor.task.id : null}
                     onOpenTask={(task) => setWindowFor({ projectId: task.projectId, task })} onToggleGroup={toggleGroup}
                     layout={data.layout} onLayoutChange={(next) => dispatch(saveProjectsLayout(next))}
                     selection={selection}

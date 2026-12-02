@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { toDay, fromDay, weekday, todayDate, lengthLabel } from '../utils/projectSchedule';
+import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange } from '../utils/projectSchedule';
 import { placeFromRows } from '../utils/projectArrange';
 import { projectColor } from '../utils/projectColors';
 import GripIcon from './GripIcon';
@@ -26,8 +26,12 @@ import ColorSwatches from './ColorSwatches';
 // this keeps it looking like the rest of the app.
 //
 // The table stays put when the timeline is scrolled sideways (position:
-// sticky). How wide a day is depends on the room there is: the whole span
-// fits when it can, and scrolls when a day would get narrower than MIN_DAY.
+// sticky). How wide a day is depends on the room there is (decided): the
+// whole span fits as long as a day stays at least MIN_DAY wide, where one-day
+// bars, tasks sharing a day and weekends are still easy to see. With less
+// room the chart keeps that width and scrolls sideways instead of shrinking
+// further, and it opens with today near the left (earlier days are a scroll
+// to the left away).
 //
 // The table's columns (decided):
 // - Drag the line at the right of a header to resize that column;
@@ -49,7 +53,7 @@ import ColorSwatches from './ColorSwatches';
 
 const ROW_H = 38;
 const HEAD_H = 46;
-const MIN_DAY = 6;
+const MIN_DAY = 14;      // narrowest a day gets before the chart scrolls instead
 const MAX_DAY = 36;
 
 /** The table's columns, with the widths they have until resized. */
@@ -137,19 +141,6 @@ function useWidth(ref) {
     return width;
 }
 
-/**
- * The days the timeline shows: from a Monday a little before the first task
- * (or today) to a Sunday a little after the last one.
- */
-function dayRange(placedList, today) {
-    const starts = placedList.map((p) => toDay(p.start));
-    const ends = placedList.map((p) => toDay(p.end));
-    let first = Math.min(today, ...starts) - 3;
-    let last = Math.max(today, ...ends) + 10;
-    while (weekday(first) !== 1) first -= 1;
-    while (weekday(last) !== 0) last += 1;
-    return { first, last, count: last - first + 1 };
-}
 
 /**
  * @param {object} props
@@ -270,7 +261,7 @@ export default function ProjectGantt({
     const unfold = (key) => change({ folded: saved.folded.filter((k) => k !== key) });
     const toggleTable = () => change({ tableFolded: !saved.tableFolded });
 
-    const range = useMemo(() => dayRange([...placed.values()], today), [placed, today]);
+    const range = useMemo(() => chartRange([...placed.values()], today), [placed, today]);
     const room = Math.max(0, boxWidth - tableW - 2);
     const dayW = Math.max(MIN_DAY, Math.min(MAX_DAY, room ? room / range.count : MIN_DAY));
     const timelineW = Math.round(range.count * dayW);
@@ -286,7 +277,10 @@ export default function ProjectGantt({
         const day = range.first + i;
         const date = fromDay(day);
         const dom = Number(date.slice(8));
-        if (dom === 1 || i === 0) {
+        // The first day's month is named too, unless that month ends within a
+        // few days (its name would run into the next month's).
+        const monthEndsSoon = i === 0 && fromDay(day + 5).slice(5, 7) !== date.slice(5, 7);
+        if (dom === 1 || (i === 0 && !monthEndsSoon)) {
             const year = date.slice(0, 4) !== fromDay(today).slice(0, 4) ? ` ${date.slice(0, 4)}` : '';
             marks.push(<span key={`m${i}`} className="pg-scale__month" style={{ left: i * dayW + 3 }}>{MONTHS[Number(date.slice(5, 7)) - 1]}{year}</span>);
         }
@@ -347,6 +341,16 @@ export default function ProjectGantt({
     });
 
     const todayX = (today - range.first) * dayW;
+
+    // When the chart scrolls, open it at today (2 days before it on the left),
+    // once per chart: not on every resize, and not after the user has scrolled.
+    const openedAt = useRef(null);
+    useEffect(() => {
+        const box = boxRef.current;
+        if (!box || !boxWidth || openedAt.current === range.first) return;
+        openedAt.current = range.first;
+        if (box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, (today - range.first - 2) * dayW);
+    }, [range.first, today, dayW, boxWidth]);
 
     return (
         <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}`}>
