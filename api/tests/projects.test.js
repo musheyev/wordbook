@@ -79,12 +79,33 @@ test("cleanTask: a waiting task has no start of its own", () => {
 });
 
 test("cleanTask: refuses bad days, dates and links", () => {
-    assert.throws(() => projects.cleanTask({ name: "x", days: 0, start: MON }), /Days/);
-    assert.throws(() => projects.cleanTask({ name: "x", days: 2.5, start: MON }), /Days/);
+    assert.throws(() => projects.cleanTask({ name: "x", days: 0, start: MON }), /half an hour/);
+    assert.throws(() => projects.cleanTask({ name: "x", days: 0.01, start: MON }), /half an hour/);
+    assert.throws(() => projects.cleanTask({ name: "x", days: 1000, start: MON }), /half an hour/);
+    assert.throws(() => projects.cleanTask({ name: "x", days: "lots", start: MON }), /half an hour/);
     assert.throws(() => projects.cleanTask({ name: "x", days: 1, start: "2026-02-30" }), /start date/);
     assert.throws(() => projects.cleanTask({ name: "", days: 1, start: MON }), /name/);
     assert.throws(() => projects.cleanTask({ name: "x", days: 1, start: MON, notes: [{ type: "web", id: "1" }] }), /note/);
     assert.throws(() => projects.cleanTask({ name: "x", days: 1, after: ["bad id!"] }), /Waits for/);
+});
+
+test("cleanTask: fractions of a day, to the nearest half hour", () => {
+    const t = (days, unit) => projects.cleanTask({ name: "x", days, start: MON, ...(unit ? { unit } : {}) });
+    assert.equal(t(1.5).days, 1.5);
+    assert.equal(t(0.0625).days, 0.0625);           // half an hour
+    assert.equal(t(0.3).days, 0.3125);              // 2.4 hours → 2.5 hours
+    assert.equal(t(0.5, "hours").unit, "hours");
+    assert.equal(t(0.5, "weeks").unit, "days");
+    assert.equal("unit" in t(2), false);
+});
+
+test("a task's unit is saved, kept by edits that leave it out", async () => {
+    const { p, a } = await abc();
+    const base = { name: "A", days: 0.5, start: MON };
+    assert.deepEqual(await projects.updateTask(USER, p.id, a.id, { ...base, unit: "hours" }).then((x) => [x.days, x.unit]), [0.5, "hours"]);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, base)).unit, "hours");
+    assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, unit: "days" })).unit, "days");
+    assert.equal((await projects.listAll(USER)).tasks.find((x) => x.id === a.id).unit, "days");
 });
 
 test("makesLoop", () => {

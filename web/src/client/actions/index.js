@@ -1908,6 +1908,7 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     name: task.name, days: task.days, after: task.after || [], start: task.start || null,
     who: task.who || '', notes: (task.notes || []).map(({ type, id: noteId }) => ({ type, id: noteId })), order: task.order,
     color: task.color || null,
+    unit: task.unit === 'hours' ? 'hours' : 'days',
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {

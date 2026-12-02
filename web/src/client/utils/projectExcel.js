@@ -20,7 +20,7 @@
 // ExcelJS builds the file in the browser; this file (and ExcelJS, ~1 MB) is
 // only loaded when someone clicks "Export to Excel".
 import ExcelJS from 'exceljs/dist/exceljs.min.js';
-import { toDay, fromDay, weekday, todayDate } from './projectSchedule';
+import { toDay, fromDay, weekday, todayDate, lengthLabel } from './projectSchedule';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const TABLE = [
@@ -166,7 +166,8 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays })
             row.font = { bold: true };
             for (let c = 1; c <= TABLE.length; c += 1) row.getCell(c).fill = GROUP_ROW;
         } else {
-            row.getCell(4).value = r.task.days;
+            // Days stay a number (1.5) so they can be added up; hours show as typed ("4h").
+            row.getCell(4).value = r.task.unit === 'hours' ? lengthLabel(r.task) : r.task.days;
             row.getCell(5).value = r.task.who || '';
             row.getCell(6).value = (r.task.after || []).map((id) => nameOf.get(id)).filter(Boolean).join(', ');
         }

@@ -12,6 +12,16 @@
 // spans the weekend in between. A start that falls on a weekend moves to the
 // Monday.
 //
+// A task can also take part of a day: 1.5 days, or 4 hours (a workday is 8
+// hours, decided). Inside, lengths are counted in half hours, 16 to a day,
+// so the sums are whole numbers. A task that waits starts the moment the last
+// thing it waits for ends, even mid-day: two 4-hour tasks, one after the
+// other, share one day. A task that ends exactly at the end of a day is
+// followed the next workday, so projects of whole days work as they always
+// did. A task with a start date of its own starts at the beginning of that day.
+// On the chart a bar fills every day the task touches (decided), so those two
+// 4-hour tasks show as two one-day bars on the same day, one under the other.
+//
 // Holidays count exactly like weekends (decided): the user keeps one list of
 // dates for all their projects, and those days are skipped too. Every
 // function below takes them as `off`, a Set of day numbers (holidaySet).
@@ -72,20 +82,48 @@ export function nextWorkday(day, off = NO_DAYS_OFF) {
     return d;
 }
 
+/** Hours in a workday (decided). */
+export const HOURS_A_DAY = 8;
+/** Half hours in a workday: the smallest step a task's length can take. */
+const SLOTS = HOURS_A_DAY * 2;
+
+/** A task's length in half hours: `days` may be a fraction (0.5 = 4 hours). At least one. */
+const slotsOf = (days) => Math.max(1, Math.round((Number(days) || 1) * SLOTS));
+
 /**
- * The last workday of a task that starts on `start` and takes `days`
- * workdays (the start day counts as the first).
+ * When a task ends, if it starts on day `start` with `from` half hours of
+ * that day already gone (0 = at the beginning of the day).
+ *
+ * @returns {{day: number, at: number}} the day it ends on, and how many half
+ *   hours of that day are gone when it ends (1–16; 16 = the end of the day)
+ */
+export function finish(start, from, days, off = NO_DAYS_OFF) {
+    let day = nextWorkday(start, off);
+    let at = from;
+    let left = slotsOf(days);
+    // Use up the rest of each day, then go on to the next workday.
+    while (left > SLOTS - at) {
+        left -= SLOTS - at;
+        day = nextWorkday(day + 1, off);
+        at = 0;
+    }
+    return { day, at: at + left };
+}
+
+/**
+ * The last workday of a task that starts at the beginning of `start` and
+ * takes `days` workdays (the start day counts as the first; 1.5 days ends on
+ * the second day).
  */
 export function endDay(start, days, off = NO_DAYS_OFF) {
-    let d = nextWorkday(start, off);
-    for (let left = Math.max(1, days) - 1; left > 0; left -= 1) d = nextWorkday(d + 1, off);
-    return d;
+    return finish(start, 0, days, off).day;
 }
 
 /**
  * Start and end of every task.
  *
  * @param {Array<{id: string, days: number, after?: string[], start?: string|null}>} tasks
+ *   (`days` may be a fraction: 0.5 is 4 hours)
  *   one project's tasks (or several projects': ids are unique)
  * @param {{today?: string, holidays?: Array}} [options] `today`: the date used
  *   for a task with no start (only possible with damaged data), defaults to
@@ -95,7 +133,7 @@ export function endDay(start, days, off = NO_DAYS_OFF) {
 export function schedule(tasks, { today = todayDate(), holidays = [] } = {}) {
     const off = holidaySet(holidays);
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const days = new Map();         // id → { start, end } as day numbers
+    const days = new Map();         // id → { start, end, endAt } (day numbers; endAt in half hours)
     const working = new Set();      // ids being worked out right now (to stop at a loop)
 
     function place(task) {
@@ -105,13 +143,17 @@ export function schedule(tasks, { today = todayDate(), holidays = [] } = {}) {
         // part of a loop (the server refuses loops; this is only a guard).
         const before = (task.after || []).map((id) => byId.get(id)).filter((t) => t && !working.has(t.id));
         let start;
+        let from = 0;               // half hours of the start day already gone
         if (before.length) {
-            const lastEnd = Math.max(...before.map((t) => place(t).end));
-            start = nextWorkday(lastEnd + 1, off);
+            // The one that ends last (latest day, then latest in that day).
+            const last = before.map(place).reduce((a, b) => (b.end * SLOTS + b.endAt > a.end * SLOTS + a.endAt ? b : a));
+            if (last.endAt >= SLOTS) start = nextWorkday(last.end + 1, off);   // ended with the day: next workday
+            else { start = last.end; from = last.endAt; }                       // ended mid-day: same day, from then
         } else {
             start = nextWorkday(toDay(task.start || today), off);
         }
-        const placed = { start, end: endDay(start, task.days, off) };
+        const end = finish(start, from, task.days, off);
+        const placed = { start, end: end.day, endAt: end.at };
         working.delete(task.id);
         days.set(task.id, placed);
         return placed;
@@ -199,4 +241,27 @@ export function span(placed, ids) {
         start: dates.map((d) => d.start).sort()[0],
         end: dates.map((d) => d.end).sort().slice(-1)[0],
     };
+}
+
+// A task's length as typed and shown. It's stored in workdays (`days`, 0.5 =
+// 4 hours); `unit` says whether it was typed in "days" or "hours", so it can
+// be shown the same way.
+
+/** A number without trailing zeros: 1.5, 0.0625, 4. */
+const plain = (n) => String(parseFloat(Number(n).toFixed(4)));
+
+/** What's typed in the task window for this task: 4 (hours) for days 0.5 and unit "hours". */
+export const amountOf = (task) => (task.unit === 'hours' ? task.days * HOURS_A_DAY : task.days);
+
+/** Workdays from what's typed: 4 hours → 0.5. */
+export const daysFrom = (amount, unit) => (unit === 'hours' ? Number(amount) / HOURS_A_DAY : Number(amount));
+
+/**
+ * A task's length in words: "4h" / "1.5" (the Days column), or with
+ * `long`, "4 hours" / "1.5 days" / "1 day".
+ */
+export function lengthLabel(task, { long = false } = {}) {
+    const amount = plain(amountOf(task));
+    if (task.unit === 'hours') return long ? `${amount} ${amount === '1' ? 'hour' : 'hours'}` : `${amount}h`;
+    return long ? `${amount} ${amount === '1' ? 'day' : 'days'}` : amount;
 }

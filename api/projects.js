@@ -62,6 +62,9 @@ const MAX_GROUPS = 200;         // per project
 const MAX_NAME = 200;
 const MAX_WHO = 80;
 const MAX_DAYS = 999;
+// A task's length is kept to the nearest half hour: a workday is 8 hours,
+// so 16 half hours. 4 hours is 0.5 days, half an hour is 0.0625.
+const HALF_HOURS_A_DAY = 16;
 const MAX_NOTES = 50;           // linked notes on one task
 const MAX_NOTE_ID = 300;
 
@@ -145,7 +148,7 @@ function cleanName(name, what) {
  * Checks a task as sent by the web app and returns the fields to store.
  * Pure (no database), so it can be tested on its own.
  *
- * @param {object} input { name, days, after, start, who, notes, order, color? }
+ * @param {object} input { name, days, after, start, who, notes, order, color?, unit? }
  * @returns {{name: string, days: number, after: string[], start: string|null,
  *            who: string, notes: Array<{type: string, id: string}>, order: number}}
  */
@@ -153,9 +156,10 @@ function cleanTask(input) {
     const body = input && typeof input === "object" ? input : {};
     const name = cleanName(body.name, "task");
 
-    const days = Number(body.days);
-    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
-        throw new ProjectError(400, `Days must be a whole number from 1 to ${MAX_DAYS}.`);
+    // Workdays, fractions allowed (1.5), rounded to the nearest half hour.
+    const days = Math.round(Number(body.days) * HALF_HOURS_A_DAY) / HALF_HOURS_A_DAY;
+    if (!Number.isFinite(days) || days <= 0 || days > MAX_DAYS) {
+        throw new ProjectError(400, `A task can take from half an hour to ${MAX_DAYS} days.`);
     }
 
     const afterList = body.after == null ? [] : body.after;
@@ -192,6 +196,9 @@ function cleanTask(input) {
 
     const order = Number.isFinite(Number(body.order)) ? Number(body.order) : 0;
     const task = { name, days, after, start, who, notes, order };
+    // How the length was typed: "hours" shows 0.5 days as "4h". Left out (an
+    // older copy of the app): no unit field, so an edit keeps the one it had.
+    if ("unit" in body) task.unit = body.unit === "hours" ? "hours" : "days";
     // Left out (an older copy of the app): no colour field, so an edit keeps the colour it had.
     if ("color" in body) task.color = cleanColor(body.color);
     return task;
@@ -252,6 +259,7 @@ const taskOut = (row) => ({
     order: row.order || 0,
     group: row.group || null,
     color: row.color || null,
+    unit: row.unit === "hours" ? "hours" : "days",
 });
 
 /** A stored group row as the web app sees it. */
@@ -400,6 +408,7 @@ async function putTask(userName, projectId, taskId, fields, createdAt) {
     if (row.start == null) delete row.start;
     if (!row.group) delete row.group;
     if (!row.color) delete row.color;
+    if (row.unit !== "hours") delete row.unit;
     await db().put({ TableName: TABLE, Item: row }).promise();
     return row;
 }
@@ -439,6 +448,7 @@ async function updateTask(userName, projectId, taskId, body) {
     fields.order = old.order || 0;
     fields.group = old.group || null;
     if (!("color" in fields)) fields.color = old.color || null;
+    if (!("unit" in fields)) fields.unit = old.unit || "days";
     const saved = taskOut(await putTask(userName, projectId, taskId, fields, old.created_at));
     return changedAt ? { ...saved, kept: "yours" } : saved;
 }

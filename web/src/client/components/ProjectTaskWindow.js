@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { saveTask, deleteTask, openNoteWindow } from '../actions';
-import { schedule, movesWith, makesLoop, startsAfterDeleting, todayDate } from '../utils/projectSchedule';
+import {
+    schedule, movesWith, makesLoop, startsAfterDeleting, todayDate, amountOf, daysFrom, HOURS_A_DAY,
+} from '../utils/projectSchedule';
 import { noteLinkHref } from '../utils/noteLinks';
 import { Person, personColor, shortDate } from './ProjectGantt';
 import NoteLinkPicker from './NoteLinkPicker';
@@ -19,7 +21,7 @@ import ColorSwatches from './ColorSwatches';
 //   Who        [Mi|            ]  ← names used before are offered
 //   Waits for  (Pick cabinets ×)  [+ Add ▾]
 //   Starts     Nov 30 · when Pick cabinets ends
-//   Takes      [14] workdays   ends Dec 17
+//   Takes      [14] [days ▾]   ends Dec 17     ← or [4] [hours ▾]; 8 hours a day
 //   Notes      (Cabinet quotes ×)  🔗 Add link
 //   Colour     (● Same as group) ● ● ● ● ● ● ● ●
 //   If this changes, Install cabinets and Paint move with it.
@@ -50,8 +52,12 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const isNew = !target.task;
     const [projectId, setProjectId] = useState(target.projectId);
     const [draft, setDraft] = useState(() => (target.task
-        ? { ...target.task, after: [...(target.task.after || [])], notes: [...(target.task.notes || [])] }
-        : { name: '', days: 1, after: [], start: todayDate(), who: '', notes: [], color: null }));
+        ? {
+            ...target.task, after: [...(target.task.after || [])], notes: [...(target.task.notes || [])],
+            // "Takes" as typed: `amount` in `unit` (4 hours), turned into workdays on Save.
+            unit: target.task.unit || 'days', amount: amountOf(target.task),
+        }
+        : { name: '', amount: 1, unit: 'days', after: [], start: todayDate(), who: '', notes: [], color: null }));
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [picking, setPicking] = useState(false);
@@ -71,7 +77,10 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const others = allTasks.filter((t) => t.projectId === projectId && t.id !== draft.id);
     const selfId = draft.id || '(new)';
     // The project as it would be with this draft saved: for the dates shown here.
-    const withDraft = useMemo(() => [...others, { ...draft, id: selfId }], [others, draft, selfId]);
+    // Its length in workdays, while it's being typed (a blank box counts as 1 day for the dates).
+    const typedDays = daysFrom(draft.amount, draft.unit);
+    const draftDays = typedDays > 0 ? typedDays : 1;
+    const withDraft = useMemo(() => [...others, { ...draft, days: draftDays, id: selfId }], [others, draft, draftDays, selfId]);
     const placed = useMemo(() => schedule(withDraft, { holidays }), [withDraft, holidays]);
     const mine = placed.get(selfId);
     const nameOf = (id) => (others.find((t) => t.id === id) || {}).name || '';
@@ -104,12 +113,17 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
 
     const save = async () => {
         if (!draft.name.trim()) { setError('Give the task a name.'); return; }
-        const days = Number(draft.days);
-        if (!Number.isInteger(days) || days < 1) { setError('Days must be a whole number, 1 or more.'); return; }
+        // Half an hour up to 999 days, kept to the nearest half hour (the server does the same).
+        const days = Math.round(daysFrom(draft.amount, draft.unit) * HOURS_A_DAY * 2) / (HOURS_A_DAY * 2);
+        if (draft.amount === '' || !Number.isFinite(days) || days <= 0 || days > 999) {
+            setError('A task can take from half an hour to 999 days.');
+            return;
+        }
         setSaving(true);
         setError('');
         try {
-            await dispatch(saveTask(projectId, { ...draft, name: draft.name.trim(), days, who: draft.who.trim() }));
+            const { amount, ...task } = draft;
+            await dispatch(saveTask(projectId, { ...task, name: draft.name.trim(), days, who: draft.who.trim() }));
             onClose();
         } catch (err) {
             setError(err.message);
@@ -196,9 +210,16 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
 
                 <div className="ptw__row">
                     <span className="ptw__k">Takes</span>
-                    <input type="number" min="1" max="999" step="1" className="ptw__input ptw__input--days" value={draft.days}
-                        onChange={(e) => set({ days: e.target.value === '' ? '' : Number(e.target.value) })} />
-                    <span className="ptw__hint">workdays{mine ? ` · ends ${shortDate(mine.end)}` : ''}</span>
+                    <input type="number" min="0.5" step="any" className="ptw__input ptw__input--days" value={draft.amount}
+                        aria-label={`Takes, in ${draft.unit}`}
+                        onChange={(e) => set({ amount: e.target.value === '' ? '' : Number(e.target.value) })} />
+                    {/* Changing the unit keeps the number: it says what the number means. */}
+                    <select className="ptw__input ptw__unit" value={draft.unit} aria-label="Unit"
+                        onChange={(e) => set({ unit: e.target.value })}>
+                        <option value="days">days</option>
+                        <option value="hours">hours</option>
+                    </select>
+                    <span className="ptw__hint">{mine ? `ends ${shortDate(mine.end)}` : ''}</span>
                 </div>
 
                 <div className="ptw__row ptw__row--wrap">

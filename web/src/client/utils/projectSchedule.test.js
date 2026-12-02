@@ -141,3 +141,52 @@ test('schedule takes the holidays: later tasks move past them', () => {
     const withThanksgiving = schedule(tasks, { holidays: [{ date: '2026-11-26', name: 'Thanksgiving' }] });
     assert.deepEqual(withThanksgiving.get('b'), { start: '2026-11-27', end: '2026-11-30' });
 });
+
+test('part of a day: 1.5 days touches two days, half an hour still one', () => {
+    assert.equal(fromDay(endDay(toDay(MON), 1.5)), '2026-11-17');
+    assert.equal(fromDay(endDay(toDay(MON), 0.0625)), MON);
+    assert.equal(fromDay(endDay(toDay('2026-11-20'), 1.5)), '2026-11-23');  // Fri + half of Mon
+});
+
+test('two 4-hour tasks, one after the other, share one day', () => {
+    const placed = schedule([
+        { id: 'a', days: 0.5, after: [], start: MON },
+        { id: 'b', days: 0.5, after: ['a'] },
+        { id: 'c', days: 0.5, after: ['b'] },
+    ]);
+    assert.deepEqual(placed.get('a'), { start: MON, end: MON });
+    assert.deepEqual(placed.get('b'), { start: MON, end: MON });
+    assert.deepEqual(placed.get('c'), { start: '2026-11-17', end: '2026-11-17' });  // the day was full
+});
+
+test('a task after a mid-day end starts that same day and runs on', () => {
+    const placed = schedule([
+        { id: 'a', days: 1.5, after: [], start: MON },            // Mon + half of Tue
+        { id: 'b', days: 1, after: ['a'] },                       // other half of Tue + half of Wed
+        { id: 'c', days: 0.25, after: [], start: MON },           // 2 hours on Mon
+        { id: 'd', days: 1, after: ['b', 'c'] },                  // after the later one: from mid-Wed
+    ]);
+    assert.deepEqual(placed.get('b'), { start: '2026-11-17', end: '2026-11-18' });
+    assert.deepEqual(placed.get('d'), { start: '2026-11-18', end: '2026-11-19' });
+});
+
+test('mid-day ends skip weekends and holidays too', () => {
+    const placed = schedule([
+        { id: 'a', days: 0.75, after: [], start: '2026-11-20' },  // Fri, 6 hours
+        { id: 'b', days: 0.5, after: ['a'] },                     // 2 hours Fri, 2 hours next workday
+    ], { holidays: ['2026-11-23'] });
+    assert.deepEqual(placed.get('b'), { start: '2026-11-20', end: '2026-11-24' });  // Mon is a holiday → Tue
+});
+
+test('a length shows the way it was typed', async () => {
+    const { lengthLabel, amountOf, daysFrom } = await import('./projectSchedule.js');
+    assert.equal(lengthLabel({ days: 0.5, unit: 'hours' }), '4h');
+    assert.equal(lengthLabel({ days: 0.5, unit: 'hours' }, { long: true }), '4 hours');
+    assert.equal(lengthLabel({ days: 0.125, unit: 'hours' }, { long: true }), '1 hour');
+    assert.equal(lengthLabel({ days: 0.0625, unit: 'hours' }), '0.5h');
+    assert.equal(lengthLabel({ days: 1.5 }), '1.5');
+    assert.equal(lengthLabel({ days: 1, unit: 'days' }, { long: true }), '1 day');
+    assert.equal(amountOf({ days: 1.5, unit: 'hours' }), 12);
+    assert.equal(daysFrom(12, 'hours'), 1.5);
+    assert.equal(daysFrom(2, 'days'), 2);
+});

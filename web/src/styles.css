@@ -4906,6 +4906,7 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__input:focus { outline: none; border-color: var(--cb-accent); box-shadow: 0 0 0 3px #dbe6fd; }
 .ptw__input--wide { flex: 1; }
 .ptw__input--days { width: 72px; }
+.ptw__unit { width: auto; padding-right: 4px; }
 .ptw__locked { padding: 5px 9px; border: 1px dashed var(--cb-border-strong); border-radius: 7px; background: var(--cb-surface); color: var(--cb-ink-2); font-size: 0.9rem; }
 .ptw__hint { color: var(--cb-ink-3); font-size: 0.85rem; }
 .ptw__chip { display: inline-flex; align-items: center; gap: 4px; background: var(--cb-accent-weak); color: var(--cb-accent); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.85rem; font-weight: 700; max-width: 100%; }
