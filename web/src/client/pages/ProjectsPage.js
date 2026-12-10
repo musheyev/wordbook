@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
     fetchProjects, createProject, renameProject, deleteProject, saveProjectsLayout,
-    createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines,
+    createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines, setTaskDone,
 } from '../actions';
 import {
     arrangement, toPlaces, moveTask, moveGroup, putInGroup, takeOut, visibleRows,
@@ -167,6 +167,11 @@ function Projects() {
         setError('');
         dispatch(setTaskLines(task, lines)).catch((err) => setError(err.message));
     };
+    // A task's done circle was clicked.
+    const onToggleDone = (task, done) => {
+        setError('');
+        dispatch(setTaskDone(task, done)).catch((err) => setError(err.message));
+    };
 
     // Select: tick tasks, then put them in a group or take them out of one.
     const selection = picked ? {
@@ -239,9 +244,13 @@ function Projects() {
     const shownTasks = projectId ? tasks.filter((t) => t.projectId === projectId) : tasks;
     const shownGroups = projectId ? groups.filter((g) => g.projectId === projectId) : [];
     const whole = span(placed, shownTasks.map((t) => t.id));
+    const taskCount = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+    // How many of the tasks shown are done, in green after the task count.
+    const doneCount = shownTasks.filter((t) => t.done).length;
+    const doneNote = doneCount ? <> · <em className="projects-page__done">{doneCount} done</em></> : null;
     const meta = projectId
-        ? `${shownTasks.length} ${shownTasks.length === 1 ? 'task' : 'tasks'}${shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}${whole ? ` · ends ${shortDate(whole.end)}` : ''}`
-        : `${projects.length} ${projects.length === 1 ? 'project' : 'projects'} · ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`;
+        ? <>{taskCount(shownTasks.length)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}</>
+        : <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {taskCount(tasks.length)}{doneNote}</>;
 
     const newTask = () => setWindowFor({ projectId: projectId || projects[0].id, task: null });
 
@@ -336,7 +345,7 @@ function Projects() {
                     layout={data.layout} onLayoutChange={(next) => dispatch(saveProjectsLayout(next))}
                     selection={selection}
                     dragRows={projectId ? dragRows : null} onDrop={projectId ? onDrop : null}
-                    onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask}
+                    onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask} onToggleDone={onToggleDone}
                     holidays={holidays} pendingIds={pendingIds} />
             )}
 

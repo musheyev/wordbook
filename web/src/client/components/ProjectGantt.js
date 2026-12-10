@@ -58,6 +58,11 @@ import ColorSwatches from './ColorSwatches';
 // with the task (`lines`, actions: setTaskLines). Group rows are one line.
 // Because rows differ in height, everything placed by row (the arrows, the
 // blue drop line, dragging by the grip) uses `tops`: where each row starts.
+//
+// Done (decided): a small circle before each task's name; click it to mark
+// the task done (today's date is kept), again to undo. A done task's ✓ is
+// green, its row grey, its bar faded with a ✓ after it. Its dates don't
+// change. A group shows how many of its tasks are done ("2/3").
 
 const ROW_H = 38;                       // a one-line row
 const LINE_H = 20;                      // each extra line of a taller task row
@@ -82,6 +87,7 @@ const MAX_WIDTH = 600;
 const clampWidth = (key, w) => Math.round(Math.min(MAX_WIDTH, Math.max(minWidth(key), w)));
 const EMPTY_LAYOUT = { widths: {}, folded: [], tableFolded: false };
 const TICK_W = 34;                      // the tick-box column while selecting
+const DONE_W = 24;                      // the done circle before a task's name
 const LEVEL_W = 22;                     // indent per level (project › group › task)
 
 /**
@@ -179,10 +185,11 @@ function useWidth(ref) {
  * @param {Set<string>} [props.pendingIds] tasks changed offline, not sent yet (an amber dot)
  * @param {(task, lines: number) => void} [props.onResizeTask] a task row's bottom edge
  *   was dragged to `lines` lines (or double-clicked: 1); without it, rows can't be resized
+ * @param {(task, done: boolean) => void} [props.onToggleDone] a task's done circle was clicked
  */
 export default function ProjectGantt({
     rows, placed, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
-    selection, dragRows, onDrop, onGroupAction, onResizeTask, holidays = [], pendingIds,
+    selection, dragRows, onDrop, onGroupAction, onResizeTask, onToggleDone, holidays = [], pendingIds,
 }) {
     const boxRef = useRef(null);
     const boxWidth = useWidth(boxRef);
@@ -455,7 +462,7 @@ export default function ProjectGantt({
                                     onClick={() => onToggleGroup && onToggleGroup(r.key)}>
                                     <i className={`${r.folded ? 'caret right' : 'caret down'} icon`} aria-hidden="true"></i>
                                     <span className="pg__groupname-text">{r.name}</span>
-                                    <span className="pg__groupcount">{r.count}</span>
+                                    <GroupCount tasks={r.memberTasks} count={r.count} />
                                 </button>
                                 {r.editable && onGroupAction && (
                                     <span className="pg__menuwrap">
@@ -492,7 +499,8 @@ export default function ProjectGantt({
                             moving={!!(moving && moving.item.type === 'task' && moving.item.id === r.task.id)}
                             pending={!!(pendingIds && pendingIds.has(r.task.id))}
                             height={heights[i]} lines={linesOf(r.task)} sizing={!!(sizing && sizing.id === r.task.id)}
-                            onSize={canSize ? startSize(r.task) : null} onResetSize={canSize ? resetSize(r.task) : null} />
+                            onSize={canSize ? startSize(r.task) : null} onResetSize={canSize ? resetSize(r.task) : null}
+                            onDone={onToggleDone ? (done) => onToggleDone(r.task, done) : null} />
                     )))}
 
                     {/* Where a dragged task or group will land. */}
@@ -539,14 +547,19 @@ export default function ProjectGantt({
  * its name); `onSize` / `onResetSize` handle its bottom edge, when it can be resized.
  */
 function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending,
-    height, lines, sizing, onSize, onResetSize }) {
+    height, lines, sizing, onSize, onResetSize, onDone }) {
     const { task, color, level = 0 } = row;
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
     const open = () => (selection ? selection.toggle(task.id) : onOpen(task));
-    const label = dates ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}` : task.name;
+    const done = !!task.done;
+    const label = dates
+        ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}${done ? `, done ${shortDate(task.done)}` : ''}`
+        : task.name;
+    // The name moves right to make room for the done circle.
+    const nameIndent = indentOf(level) + (onDone ? DONE_W : 0);
     return (
-        <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}`} style={{ height }}>
+        <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}${done ? ' pg__row--done' : ''}`} style={{ height }}>
             {/* While its edge is dragged, above the rows below (the blue line sits on the edge). */}
             <div className={`pg__cells${sizing ? ' pg__cells--menu' : ''}`} style={{ width: tableW }}>
                 {selection && (
@@ -561,13 +574,23 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                         <GripIcon size={14} />
                     </span>
                 )}
+                {onDone && !cols[0].folded && (
+                    // While selecting, clicks tick tasks for selecting: the circle only shows.
+                    <button type="button" className={`pg__done${done ? ' is-done' : ''}`} disabled={!!selection}
+                        style={{ left: (selection ? TICK_W : 0) + indentOf(level) - 4 }}
+                        onClick={() => onDone(!done)} aria-pressed={done}
+                        aria-label={done ? `${task.name}: done. Mark not done` : `Mark ${task.name} done`}
+                        title={done ? `Done ${shortDate(task.done)} · click to undo` : 'Mark done'}>
+                        {done && <span aria-hidden="true">✓</span>}
+                    </button>
+                )}
                 {cols.map((c) => {
                     if (c.folded) return <div key={c.key} className="pg__td pg__td--folded" style={{ width: c.w }} />;
                     switch (c.key) {
                         case 'name':
                             return (
                                 <button key={c.key} type="button" className={`pg__td pg__taskname${lines > 1 ? ' pg__taskname--wrap' : ''}`} data-col="name"
-                                    style={{ width: c.w, paddingLeft: indentOf(level) }} onClick={open} title={task.name}>
+                                    style={{ width: c.w, paddingLeft: nameIndent }} onClick={open} title={task.name}>
                                     {/* A taller row: the name wraps, up to its number of lines. */}
                                     {lines > 1 ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}>{task.name}</span> : task.name}
                                     {pending && <span className="pg__pending" title="Changed offline, waiting to be sent" aria-label="waiting to be sent" />}
@@ -605,10 +628,22 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
             </div>
             <div className="pg__track" style={{ width: timelineW }}>
                 {dates && (
-                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}`} onClick={open} title={label} aria-label={label}
+                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}${done ? ' pg-bar--done' : ''}`} onClick={open} title={label} aria-label={label}
                         style={{ left: x(dates.start), width: x(dates.end) + dayW - x(dates.start), background: color }} />
                 )}
+                {dates && done && <span className="pg-bar__done" style={{ left: x(dates.end) + dayW + 4 }} aria-hidden="true">✓</span>}
             </div>
         </div>
+    );
+}
+
+/** A group's number of tasks; "2/3" once some of them are done. */
+function GroupCount({ tasks, count }) {
+    const done = (tasks || []).filter((t) => t && t.done).length;
+    return (
+        <span className={`pg__groupcount${done && done === count ? ' pg__groupcount--all' : ''}`}
+            title={done ? `${done} of ${count} done` : undefined}>
+            {done ? `${done}/${count}` : count}
+        </span>
     );
 }

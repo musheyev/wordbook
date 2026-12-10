@@ -11,6 +11,7 @@ import { clearOfflineData, itemDeleted, notebookDeleted, notebookRenamed } from 
 // server's answer follows (offline/apiCache.js). Elsewhere it's a plain request.
 import { requestSavedFirst } from '../offline/apiCache';
 import { applyPlaces, arrangement, toPlaces } from '../utils/projectArrange';
+import { todayDate } from '../utils/projectSchedule';
 import {
   projectsOfflineWanted, isProjectsOffline, hasPendingProjectChanges, goneOffline, savedProjectsCopy,
   queueProjectChange, syncProjects, forgetProjectsOffline,
@@ -1911,6 +1912,8 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     unit: task.unit === 'hours' ? 'hours' : 'days',
     // Its row height on the chart. Sent only when known, so the server keeps the one it has otherwise.
     ...(task.lines ? { lines: task.lines } : {}),
+    // Done ("YYYY-MM-DD" or null). Sent only when known, like the height.
+    ...('done' in task ? { done: task.done || null } : {}),
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {
@@ -1942,19 +1945,26 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
 };
 
 /**
- * Make a task's row on the chart `lines` lines tall (dragging its bottom
- * edge, components/ProjectGantt.js). Shown at once; if saving fails, the row
- * goes back to the height it had and the error is passed on.
+ * A quick change to one task from the chart, e.g. { lines: 3 } (dragging its
+ * row's bottom edge) or { done: '2026-12-10' } (ticking its circle). Shown at
+ * once; if saving fails, the task goes back to how it was and the error is
+ * passed on.
  */
-export const setTaskLines = (task, lines) => async (dispatch) => {
-  dispatch({ type: TASKS_SAVED, payload: [{ ...task, lines }] });
+export const changeTask = (task, changes) => async (dispatch) => {
+  dispatch({ type: TASKS_SAVED, payload: [{ ...task, ...changes }] });
   try {
-    await dispatch(saveTask(task.projectId, { ...task, lines }));
+    await dispatch(saveTask(task.projectId, { ...task, ...changes }));
   } catch (err) {
     dispatch({ type: TASKS_SAVED, payload: [task] });
     throw err;
   }
 };
+
+/** Make a task's row on the chart `lines` lines tall (components/ProjectGantt.js). */
+export const setTaskLines = (task, lines) => changeTask(task, { lines });
+
+/** Mark a task done today, or (`done` false) not done. Its dates don't change (decided). */
+export const setTaskDone = (task, done) => changeTask(task, { done: done ? todayDate() : null });
 
 /**
  * Delete a task. `starts`: for tasks that waited only for it, the start they

@@ -2,19 +2,20 @@
 // cells, so it looks much like the page and stays a normal spreadsheet
 // (decided: option 1).
 //
-//        A                 B       C       D    E           F            | one column per day
+//        A                 B       C       D    E           F             G         | one column per day
 //   1    Kitchen remodel
-//   2                                                                    | Nov            Dec
-//   3    Task              Starts  Ends    Days Who         Waits for    | 16 17 18 …
-//   4    ▾ Prep                                                          | ████████        (group: its span)
-//   5      Measure & plan  Nov 16  Nov 20   5                            | █████
-//   6      Demolition      Nov 23  Nov 25   3   Mike        Measure & …  |        ███
+//   2                                                                                | Nov            Dec
+//   3    Task              Starts  Ends    Days Who         Waits for     Done      | 16 17 18 …
+//   4    ▾ Prep                                                           1/2 done  | ████████   (group: its span)
+//   5      Measure & plan  Nov 16  Nov 20   5                             ✓ Nov 20  | █████
+//   6      Demolition      Nov 23  Nov 25   3   Mike        Measure & …             |        ███
 //
 // - Bars are filled cells in the project's colour; weekends and holidays are
 //   shaded; today's column has a red line on its left.
 // - Groups (and, on "All projects", projects) use Excel's own row grouping,
 //   so they fold with Excel's +/−; what's folded on the page starts folded.
 // - Arrows can't be drawn, so "Waits for" names the tasks instead.
+// - Done shows the day a task was marked done (still a date, shown "✓ Nov 20").
 // - A second sheet lists the holidays.
 //
 // ExcelJS builds the file in the browser; this file (and ExcelJS, ~1 MB) is
@@ -30,6 +31,7 @@ const TABLE = [
     { header: 'Days', width: 6 },
     { header: 'Who', width: 20 },
     { header: 'Waits for', width: 30 },
+    { header: 'Done', width: 10 },
 ];
 const FIRST_DAY_COL = TABLE.length + 1;
 const HEAD_ROWS = 3;
@@ -153,6 +155,8 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays })
         }
         if (isGroup) {
             row.getCell(4).value = `${r.count} ${r.count === 1 ? 'task' : 'tasks'}`;
+            const done = (r.memberTasks || []).filter((t) => t && t.done).length;
+            if (done) row.getCell(7).value = `${done}/${r.count} done`;
             row.font = { bold: true };
             for (let c = 1; c <= TABLE.length; c += 1) row.getCell(c).fill = GROUP_ROW;
         } else {
@@ -160,6 +164,10 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays })
             row.getCell(4).value = r.task.unit === 'hours' ? lengthLabel(r.task) : r.task.days;
             row.getCell(5).value = r.task.who || '';
             row.getCell(6).value = (r.task.after || []).map((id) => nameOf.get(id)).filter(Boolean).join(', ');
+            if (r.task.done) {
+                row.getCell(7).value = excelDate(r.task.done);
+                row.getCell(7).numFmt = '"✓ "mmm d';
+            }
         }
         // The timeline: shaded days off, the bar, today's line.
         const barFrom = dates ? toDay(dates.start) : null;

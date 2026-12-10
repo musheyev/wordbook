@@ -4885,6 +4885,23 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg__groupname { border: none; background: none; font: inherit; font-weight: 700; color: var(--cb-ink); cursor: pointer; padding: 0 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pg__groupname i.icon { margin: 0; color: var(--cb-ink-3); }
 .pg__groupcount { font-weight: 400; color: var(--cb-ink-3); font-size: 0.85rem; margin-left: 4px; }
+.pg__groupcount--all { color: #2f9e44; font-weight: 700; }
+.projects-page__done { font-style: normal; font-weight: 700; color: #2f9e44; }
+/* Done (ProjectGantt): a circle before the task's name; filled green with a
+   ✓ once done. A done row is grey and its bar faded, with a ✓ after it. */
+.pg__done {
+  position: absolute; top: calc(50% - 9px); z-index: 2; width: 18px; height: 18px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid #c3c9d3; border-radius: 50%; background: #fff; color: #fff; cursor: pointer;
+}
+.pg__done:hover:not(:disabled) { border-color: #2f9e44; background: #ebfbee; }
+.pg__done.is-done, .pg__done.is-done:hover:not(:disabled) { border-color: #2f9e44; background: #2f9e44; }
+.pg__done:disabled { cursor: default; }
+.pg__done span { font-size: 11px; font-weight: 900; line-height: 1; }
+.pg__row--done .pg__taskname, .pg__row--done .pg__td { color: var(--cb-ink-3); }
+.pg__row--done .pg-who { opacity: 0.55; }
+.pg-bar--done { opacity: 0.35; }
+.pg-bar__done { position: absolute; top: calc(50% - 9px); line-height: 18px; font-size: 13px; font-weight: 900; color: #2f9e44; pointer-events: none; }
 .pg__notes { color: var(--cb-ink-2); font-size: 0.8rem; font-weight: 700; }
 .pg__notes i.icon { margin: 0 2px 0 0; }
 .pg__track { position: relative; flex: none; height: 100%; }
@@ -4933,6 +4950,12 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__input--days { width: 72px; }
 .ptw__unit { width: auto; padding-right: 4px; }
 .ptw__hint { color: var(--cb-ink-3); font-size: 0.85rem; }
+.ptw__donebtn {
+  height: 30px; padding: 0 12px; border: 1px solid var(--cb-border-strong); border-radius: 999px;
+  background: #fff; font: inherit; font-size: 0.86rem; color: var(--cb-ink-2); cursor: pointer;
+}
+.ptw__donebtn:hover { border-color: #2f9e44; color: #2b8a3e; }
+.ptw__donebtn.is-done { border-color: #2f9e44; background: #ebfbee; color: #2b8a3e; font-weight: 700; }
 .ptw__chip { display: inline-flex; align-items: center; gap: 4px; background: var(--cb-accent-weak); color: var(--cb-accent); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.85rem; font-weight: 700; max-width: 100%; }
 .ptw__chip--note { background: #eef1f5; color: var(--cb-ink-2); }
 .ptw__chiplink { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
