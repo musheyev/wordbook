@@ -23,9 +23,13 @@
 //       is poor, or there is none.
 //   Markdown mode OFF (default)
 //       Leave the normal paste alone — HTML tables now paste correctly
-//       because TableKit adds tables to the editor's schema. The one extra:
-//       a plain-text paste (no HTML) that contains a Markdown pipe table is
-//       parsed as Markdown, since pipes-as-text is never what anyone wants.
+//       because TableKit adds tables to the editor's schema. The extras:
+//       a plain-text paste (no HTML) that contains a Markdown pipe table or
+//       a fenced code block (``` … ```) is parsed as Markdown, since pipes
+//       and fences shown as text are never what anyone wants.
+//
+// Copied Markdown can hold HTML character codes ("&#x20;", "&amp;"); after
+// parsing they are turned back into characters (pasteText.js says why).
 //
 // Either way, pasting inside a code block stays literal text.
 //
@@ -41,6 +45,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { convertFragment } from './latexPaste';
 import { protectLatexForMarkdown } from './latexText';
+import { containsCodeFence, decodeEntitiesInDoc } from './pasteText';
 
 /**
  * A Markdown pipe table: a line with at least one "|", followed by the
@@ -85,13 +90,14 @@ export const MarkdownPaste = Extension.create({
 
                         const markdownMode = editor.storage.markdownPaste.enabled;
                         const hasHtml = Boolean(clipboard.getData('text/html'));
-                        const plainTextTable = !hasHtml && containsPipeTable(text);
-                        if (!markdownMode && !plainTextTable) return false;
+                        const plainMarkdown = !hasHtml && (containsPipeTable(text) || containsCodeFence(text));
+                        if (!markdownMode && !plainMarkdown) return false;
 
                         const markdown = protectLatexForMarkdown(text);
                         try {
-                            // Markdown -> document nodes -> formulas made real.
-                            const doc = editor.schema.nodeFromJSON(editor.markdown.parse(markdown));
+                            // Markdown -> document nodes (character codes
+                            // decoded) -> formulas made real.
+                            const doc = editor.schema.nodeFromJSON(decodeEntitiesInDoc(editor.markdown.parse(markdown)));
                             const content = convertFragment(doc.content, null, editor.schema);
                             editor.commands.insertContent(content.toJSON());
                         } catch (e) {
