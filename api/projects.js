@@ -34,6 +34,8 @@
 //           just names; they aren't Wordbook users and get no emails.
 //   notes   linked notes and words, [{ type: "card"|"word", id }]; optional
 //   order   the row's place in the project's list
+//   lines   how tall the task's row is on the chart, in lines of its name
+//           (1–5; left out = 1). Set by dragging the row's bottom edge.
 //
 // Offline (decided): the web app can work on projects with no connection and
 // send the changes later. Two things make that safe here:
@@ -148,7 +150,7 @@ function cleanName(name, what) {
  * Checks a task as sent by the web app and returns the fields to store.
  * Pure (no database), so it can be tested on its own.
  *
- * @param {object} input { name, days, after, start, who, notes, order, color?, unit? }
+ * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines? }
  * @returns {{name: string, days: number, after: string[], start: string|null,
  *            who: string, notes: Array<{type: string, id: string}>, order: number}}
  */
@@ -206,7 +208,22 @@ function cleanTask(input) {
     if ("unit" in body) task.unit = body.unit === "hours" ? "hours" : "days";
     // Left out (an older copy of the app): no colour field, so an edit keeps the colour it had.
     if ("color" in body) task.color = cleanColor(body.color);
+    // Left out (an older copy of the app): no lines field, so an edit keeps the height it had.
+    if ("lines" in body) task.lines = cleanLines(body.lines);
     return task;
+}
+
+const MAX_LINES = 5;
+
+/**
+ * A row height in lines: a whole number from 1 to MAX_LINES. Anything else
+ * (missing, text, 0) is 1, and more than MAX_LINES is MAX_LINES — it's only
+ * how the row looks, so it's corrected rather than refused.
+ */
+function cleanLines(value) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n) || n < 1) return 1;
+    return Math.min(MAX_LINES, n);
 }
 
 /**
@@ -265,6 +282,7 @@ const taskOut = (row) => ({
     group: row.group || null,
     color: row.color || null,
     unit: row.unit === "hours" ? "hours" : "days",
+    lines: row.lines || 1,
 });
 
 /** A stored group row as the web app sees it. */
@@ -414,6 +432,7 @@ async function putTask(userName, projectId, taskId, fields, createdAt) {
     if (!row.group) delete row.group;
     if (!row.color) delete row.color;
     if (row.unit !== "hours") delete row.unit;
+    if (!(row.lines > 1)) delete row.lines;
     await db().put({ TableName: TABLE, Item: row }).promise();
     return row;
 }
@@ -454,6 +473,7 @@ async function updateTask(userName, projectId, taskId, body) {
     fields.group = old.group || null;
     if (!("color" in fields)) fields.color = old.color || null;
     if (!("unit" in fields)) fields.unit = old.unit || "days";
+    if (!("lines" in fields)) fields.lines = old.lines || 1;
     const saved = taskOut(await putTask(userName, projectId, taskId, fields, old.created_at));
     return changedAt ? { ...saved, kept: "yours" } : saved;
 }
@@ -492,9 +512,9 @@ async function deleteTask(userName, projectId, taskId, starts, changedAtValue) {
             const start = given[row.task_id];
             fields.start = isDate(start) ? start : (gone.start || new Date().toISOString().slice(0, 10));
         }
-        // Everything else stays as it was (its colour and unit too).
-        const { name, days, after, start, who, notes, order, group, color, unit } = fields;
-        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit }, row.created_at)));
+        // Everything else stays as it was (its colour, unit and height too).
+        const { name, days, after, start, who, notes, order, group, color, unit, lines } = fields;
+        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit, lines }, row.created_at)));
     }
     await deleteKeys(userName, [gone.item_key]);
     return { changed };

@@ -4864,16 +4864,30 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg__td--dim { color: var(--cb-ink-2); font-size: 0.86rem; }
 .pg__taskname { border: none; background: none; text-align: left; font: inherit; font-size: 0.92rem; color: var(--cb-ink); cursor: pointer; height: 100%; }
 .pg__taskname:hover { color: var(--cb-accent); }
+/* A taller task row: its name wraps, cut off after the row's number of lines
+   (-webkit-line-clamp, set on the span). Rows are dragged taller by their
+   bottom edge (.pg__sizer), which shows a blue line on hover. */
+.pg__taskname--wrap { white-space: normal; display: flex; align-items: center; }
+.pg__namewrap { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 20px; overflow-wrap: anywhere; }
+.pg__sizer { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: row-resize; z-index: 2; }
+.pg__sizer:hover::after, .pg-wrap--sizing .pg__sizer:active::after, .pg__cells--menu > .pg__sizer::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--cb-accent);
+}
+.pg-wrap--sizing, .pg-wrap--sizing * { cursor: row-resize !important; user-select: none; }
+.pg__sizetip {
+  position: absolute; right: 10px; bottom: 8px; z-index: 7; padding: 3px 8px; border-radius: 6px; pointer-events: none;
+  background: var(--cb-ink); color: #fff; font-size: 0.78rem; white-space: nowrap;
+}
 .pg__groupname { border: none; background: none; font: inherit; font-weight: 700; color: var(--cb-ink); cursor: pointer; padding: 0 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pg__groupname i.icon { margin: 0; color: var(--cb-ink-3); }
 .pg__groupcount { font-weight: 400; color: var(--cb-ink-3); font-size: 0.85rem; margin-left: 4px; }
 .pg__notes { color: var(--cb-ink-2); font-size: 0.8rem; font-weight: 700; }
 .pg__notes i.icon { margin: 0 2px 0 0; }
 .pg__track { position: relative; flex: none; height: 100%; }
-.pg-bar { position: absolute; top: 10px; height: 18px; border: none; padding: 0; border-radius: 5px; background: var(--cb-accent); cursor: pointer; z-index: 2; min-width: 4px; }
+.pg-bar { position: absolute; top: calc(50% - 9px); height: 18px; border: none; padding: 0; border-radius: 5px; background: var(--cb-accent); cursor: pointer; z-index: 2; min-width: 4px; }
 .pg-bar:hover { filter: brightness(1.1); }
 .pg-bar--on { box-shadow: 0 0 0 3px #bfd3fb; }
-.pg-bar--span { top: 15px; height: 8px; border-radius: 2px; background: var(--cb-ink-2); cursor: default; }
+.pg-bar--span { top: calc(50% - 4px); height: 8px; border-radius: 2px; background: var(--cb-ink-2); cursor: default; }
 .pg__overlay { position: absolute; top: 0; pointer-events: none; z-index: 1; }
 .pg-weekend { position: absolute; top: 0; bottom: 0; background: rgba(15, 20, 35, 0.025); }
 .pg-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: #eceff4; }

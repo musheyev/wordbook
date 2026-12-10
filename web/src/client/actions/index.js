@@ -1909,6 +1909,8 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     who: task.who || '', notes: (task.notes || []).map(({ type, id: noteId }) => ({ type, id: noteId })), order: task.order,
     color: task.color || null,
     unit: task.unit === 'hours' ? 'hours' : 'days',
+    // Its row height on the chart. Sent only when known, so the server keeps the one it has otherwise.
+    ...(task.lines ? { lines: task.lines } : {}),
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {
@@ -1937,6 +1939,21 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
       : { kind: 'updateTask', projectId, taskId: id, body: { ...body, changedAt: nowIso() }, label: body.name });
     return local;
   });
+};
+
+/**
+ * Make a task's row on the chart `lines` lines tall (dragging its bottom
+ * edge, components/ProjectGantt.js). Shown at once; if saving fails, the row
+ * goes back to the height it had and the error is passed on.
+ */
+export const setTaskLines = (task, lines) => async (dispatch) => {
+  dispatch({ type: TASKS_SAVED, payload: [{ ...task, lines }] });
+  try {
+    await dispatch(saveTask(task.projectId, { ...task, lines }));
+  } catch (err) {
+    dispatch({ type: TASKS_SAVED, payload: [task] });
+    throw err;
+  }
 };
 
 /**

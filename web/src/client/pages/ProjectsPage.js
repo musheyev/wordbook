@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
     fetchProjects, createProject, renameProject, deleteProject, saveProjectsLayout,
-    createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject,
+    createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines,
 } from '../actions';
 import {
     arrangement, toPlaces, moveTask, moveGroup, putInGroup, takeOut, visibleRows,
@@ -162,6 +162,11 @@ function Projects() {
     const onDrop = (dragged, place) => saveArrangement(dragged.type === 'task'
         ? moveTask(arr, dragged.id, place)
         : moveGroup(arr, dragged.id, place.before));
+    // A task row's bottom edge was dragged (or double-clicked): its new height in lines.
+    const onResizeTask = (task, lines) => {
+        setError('');
+        dispatch(setTaskLines(task, lines)).catch((err) => setError(err.message));
+    };
 
     // Select: tick tasks, then put them in a group or take them out of one.
     const selection = picked ? {
@@ -331,7 +336,8 @@ function Projects() {
                     layout={data.layout} onLayoutChange={(next) => dispatch(saveProjectsLayout(next))}
                     selection={selection}
                     dragRows={projectId ? dragRows : null} onDrop={projectId ? onDrop : null}
-                    onGroupAction={projectId ? onGroupAction : null} holidays={holidays} pendingIds={pendingIds} />
+                    onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask}
+                    holidays={holidays} pendingIds={pendingIds} />
             )}
 
             {windowFor && (
