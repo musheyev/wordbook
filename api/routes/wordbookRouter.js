@@ -493,13 +493,18 @@ const historyError = (res, err, what) => {
 //   POST /card/properties { card_id, properties: { key: value } } -> { properties }
 //        replaces the note's properties (empty value or {} removes them)
 // ---------------------------------------------------------------------------
+const signedOut = (err) => err && (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError"
+    || err.message === "Invalid token");
+
 wordbookRouter.get("/card-property-names", async function (req, res) {
     try {
         const userName = await getCurentUserFromToken(req.cookies.id_token);
         res.json({ keys: await cardProperties.listPropertyNames(userName) });
     } catch (err) {
         console.log(`card-property-names error: ${err.name || err}`);
-        if (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError") {
+        // Signed out: no sign-in cookie at all ("Invalid token" from auth.js),
+        // or one that's expired or damaged.
+        if (signedOut(err)) {
             return res.status(401).end("You're signed out. Sign in again.");
         }
         res.status(500).end("Couldn't read your property names.");
@@ -514,7 +519,7 @@ wordbookRouter.post("/card/properties", async function (req, res) {
         res.json({ properties: saved });
     } catch (err) {
         console.log(`card/properties error: ${err.name || err}`);
-        if (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError") {
+        if (signedOut(err)) {
             return res.status(401).end("You're signed out. Sign in again.");
         }
         if (err.name === "ConditionalCheckFailedException") return res.status(404).end("That note isn't there any more.");
