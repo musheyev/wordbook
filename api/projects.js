@@ -36,6 +36,8 @@
 //   order   the row's place in the project's list
 //   lines   how tall the task's row is on the chart, in lines of its name
 //           (1–5; left out = 1). Set by dragging the row's bottom edge.
+//   done    the day the task was marked done ("YYYY-MM-DD"), or left out
+//           while it isn't. Marking done never changes any dates (decided).
 //
 // Offline (decided): the web app can work on projects with no connection and
 // send the changes later. Two things make that safe here:
@@ -150,7 +152,7 @@ function cleanName(name, what) {
  * Checks a task as sent by the web app and returns the fields to store.
  * Pure (no database), so it can be tested on its own.
  *
- * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines? }
+ * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines?, done? }
  * @returns {{name: string, days: number, after: string[], start: string|null,
  *            who: string, notes: Array<{type: string, id: string}>, order: number}}
  */
@@ -210,6 +212,11 @@ function cleanTask(input) {
     if ("color" in body) task.color = cleanColor(body.color);
     // Left out (an older copy of the app): no lines field, so an edit keeps the height it had.
     if ("lines" in body) task.lines = cleanLines(body.lines);
+    // Done: the day it was marked done, or null for not done. Left out: kept as it was.
+    if ("done" in body) {
+        if (body.done != null && body.done !== "" && !isDate(body.done)) throw new ProjectError(400, "Choose a real “done” date.");
+        task.done = body.done || null;
+    }
     return task;
 }
 
@@ -283,6 +290,7 @@ const taskOut = (row) => ({
     color: row.color || null,
     unit: row.unit === "hours" ? "hours" : "days",
     lines: row.lines || 1,
+    done: row.done || null,
 });
 
 /** A stored group row as the web app sees it. */
@@ -433,6 +441,7 @@ async function putTask(userName, projectId, taskId, fields, createdAt) {
     if (!row.color) delete row.color;
     if (row.unit !== "hours") delete row.unit;
     if (!(row.lines > 1)) delete row.lines;
+    if (!row.done) delete row.done;
     await db().put({ TableName: TABLE, Item: row }).promise();
     return row;
 }
@@ -474,6 +483,7 @@ async function updateTask(userName, projectId, taskId, body) {
     if (!("color" in fields)) fields.color = old.color || null;
     if (!("unit" in fields)) fields.unit = old.unit || "days";
     if (!("lines" in fields)) fields.lines = old.lines || 1;
+    if (!("done" in fields)) fields.done = old.done || null;
     const saved = taskOut(await putTask(userName, projectId, taskId, fields, old.created_at));
     return changedAt ? { ...saved, kept: "yours" } : saved;
 }
@@ -512,9 +522,9 @@ async function deleteTask(userName, projectId, taskId, starts, changedAtValue) {
             const start = given[row.task_id];
             fields.start = isDate(start) ? start : (gone.start || new Date().toISOString().slice(0, 10));
         }
-        // Everything else stays as it was (its colour, unit and height too).
-        const { name, days, after, start, who, notes, order, group, color, unit, lines } = fields;
-        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit, lines }, row.created_at)));
+        // Everything else stays as it was (its colour, unit, height and done too).
+        const { name, days, after, start, who, notes, order, group, color, unit, lines, done } = fields;
+        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit, lines, done }, row.created_at)));
     }
     await deleteKeys(userName, [gone.item_key]);
     return { changed };

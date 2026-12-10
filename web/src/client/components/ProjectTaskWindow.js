@@ -273,6 +273,18 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     </div>
                 )}
 
+                {/* Done: kept as the day it was marked; dates don't change (decided). Saved with Save. */}
+                {!isNew && (
+                    <div className="ptw__row">
+                        <span className="ptw__k">Status</span>
+                        <button type="button" className={`ptw__donebtn${draft.done ? ' is-done' : ''}`} aria-pressed={!!draft.done}
+                            onClick={() => set({ done: draft.done ? null : todayDate() })}>
+                            {draft.done ? '✓ Done' : 'Mark done'}
+                        </button>
+                        {draft.done && <span className="ptw__hint">{shortDate(draft.done)}</span>}
+                    </div>
+                )}
+
                 {moving.length > 0 && (
                     <div className="ptw__ripple">If this changes, {listNames(moving)} {moving.length === 1 ? 'moves' : 'move'} with it.</div>
                 )}

@@ -143,6 +143,28 @@ test("a task's row height is saved, kept by edits and by deleting what it waited
     assert.equal(changed.find((t) => t.id === b.id).lines, 2);
 });
 
+test("cleanTask: done is a date or null", () => {
+    const t = (done) => projects.cleanTask({ name: "x", days: 1, start: MON, done });
+    assert.equal(t(MON).done, MON);
+    assert.equal(t(null).done, null);
+    assert.equal(t("").done, null);
+    assert.throws(() => t("yesterday"), /done/);
+    assert.equal("done" in projects.cleanTask({ name: "x", days: 1, start: MON }), false);
+});
+
+test("a task's done date is saved, kept by edits that leave it out, and can be taken off", async () => {
+    const { p, a, b } = await abc();
+    const base = { name: "A", days: 1, start: MON };
+    assert.equal(a.done, null);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, done: MON })).done, MON);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, base)).done, MON);
+    assert.equal((await projects.listAll(USER)).tasks.find((x) => x.id === a.id).done, MON);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, done: null })).done, null);
+    await projects.updateTask(USER, p.id, b.id, { name: "B", days: 1, after: [a.id], done: MON });
+    const { changed } = await projects.deleteTask(USER, p.id, a.id, { [b.id]: MON });
+    assert.equal(changed.find((t) => t.id === b.id).done, MON);
+});
+
 test("makesLoop", () => {
     const tasks = [{ id: "a", after: [] }, { id: "b", after: ["a"] }];
     assert.equal(projects.makesLoop(tasks, "a", ["b"]), true);
