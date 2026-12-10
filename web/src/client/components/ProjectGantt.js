@@ -50,8 +50,20 @@ import ColorSwatches from './ColorSwatches';
 // a group's ⋯ has Rename, Ungroup and its Colour, and "Select" puts tick boxes on tasks
 // (clicking a task then ticks it). On "All projects" the groups show and
 // fold, nothing more.
+//
+// Row heights (decided): a task's row can be 1 to 5 lines of its name tall.
+// Drag the row's bottom edge (it turns blue on hover) down or up; it snaps to
+// whole lines and a label says how many. Double-click the edge for one line.
+// The name wraps to fill the row; the bar stays in the middle. It's saved
+// with the task (`lines`, actions: setTaskLines). Group rows are one line.
+// Because rows differ in height, everything placed by row (the arrows, the
+// blue drop line, dragging by the grip) uses `tops`: where each row starts.
 
-const ROW_H = 38;
+const ROW_H = 38;                       // a one-line row
+const LINE_H = 20;                      // each extra line of a taller task row
+const MAX_LINES = 5;
+/** A task row's height for `lines` lines of its name (1 to MAX_LINES). */
+export const rowHeight = (lines) => ROW_H + (Math.min(MAX_LINES, Math.max(1, Math.round(lines) || 1)) - 1) * LINE_H;
 const HEAD_H = 46;
 const MIN_DAY = 14;      // narrowest a day gets before the chart scrolls instead
 const MAX_DAY = 36;
@@ -165,10 +177,12 @@ function useWidth(ref) {
  * @param {(groupId, action: 'rename'|'ungroup'|'color', color?: string|null) => void} [props.onGroupAction] a group's ⋯
  * @param {Array<{date, name}>} [props.holidays] shaded like weekends, named on hover
  * @param {Set<string>} [props.pendingIds] tasks changed offline, not sent yet (an amber dot)
+ * @param {(task, lines: number) => void} [props.onResizeTask] a task row's bottom edge
+ *   was dragged to `lines` lines (or double-clicked: 1); without it, rows can't be resized
  */
 export default function ProjectGantt({
     rows, placed, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
-    selection, dragRows, onDrop, onGroupAction, holidays = [], pendingIds,
+    selection, dragRows, onDrop, onGroupAction, onResizeTask, holidays = [], pendingIds,
 }) {
     const boxRef = useRef(null);
     const boxWidth = useWidth(boxRef);
@@ -195,6 +209,48 @@ export default function ProjectGantt({
     // How far a row's name is indented: by level, with room for the grip when dragging is on.
     const indentOf = (level) => (canDrag ? 26 : 8) + level * LEVEL_W;
 
+    // A task row's bottom edge being dragged: { id, lines }, shown before it's saved.
+    const [sizing, setSizing] = useState(null);
+    const linesOf = (task) => (sizing && sizing.id === task.id ? sizing.lines : task.lines || 1);
+    // Each row's height, and where each row starts (tops[i]; tops[rows.length] is the bottom).
+    const heights = rows.map((r) => (r.kind === 'task' ? rowHeight(linesOf(r.task)) : ROW_H));
+    const tops = [0];
+    heights.forEach((h, i) => tops.push(tops[i] + h));
+    const bodyH = tops[rows.length];
+    /** The row at `y` (from the top of the rows), and how far down it `y` is (0 to 1). */
+    const rowAt = (y) => {
+        let index = 0;
+        while (index < rows.length - 1 && tops[index + 1] <= y) index += 1;
+        return { index, frac: (y - tops[index]) / heights[index] };
+    };
+    const canSize = !!onResizeTask && !(selection && selection.active);
+
+    // Drag a task row's bottom edge: the row grows or shrinks a line for each
+    // LINE_H the pointer moves; saved on letting go, if it changed.
+    const startSize = (task) => (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startY = e.clientY;
+        const startLines = task.lines || 1;
+        let lines = startLines;
+        setSizing({ id: task.id, lines });
+        const move = (ev) => {
+            lines = Math.min(MAX_LINES, Math.max(1, startLines + Math.round((ev.clientY - startY) / LINE_H)));
+            setSizing({ id: task.id, lines });
+        };
+        const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            setSizing(null);
+            if (lines !== startLines) onResizeTask(task, lines);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+    };
+    // Double-click the edge: back to one line.
+    const resetSize = (task) => () => { if ((task.lines || 1) > 1) onResizeTask(task, 1); };
+
     // Drag by the grip: follow the pointer over the rows; the gap it's over
     // (or a group's name, to drop into that group) is where it lands.
     const startMove = (item) => (e) => {
@@ -204,9 +260,8 @@ export default function ProjectGantt({
         let state = null;
         const at = (ev) => {
             const box = bodyRef.current.getBoundingClientRect();
-            const y = Math.max(0, Math.min(rows.length * ROW_H - 1, ev.clientY - box.top));
-            const index = Math.floor(y / ROW_H);
-            const frac = y / ROW_H - index;
+            const y = Math.max(0, Math.min(bodyH - 1, ev.clientY - box.top));
+            const { index, frac } = rowAt(y);
             const over = dragRows[index];
             const into = item.type === 'task' && over && over.type === 'group' && frac > 0.3 && frac < 0.7 ? over.id : null;
             const inside = ev.clientX - box.left > (selecting ? TICK_W : 0) + indentOf(1) + 10;
@@ -331,11 +386,12 @@ export default function ProjectGantt({
             drawn.add(key);
             const xe = x(a.end) + dayW;
             const xs = x(b.start);
-            const y1 = j * ROW_H + ROW_H / 2;
-            const y2 = i * ROW_H + ROW_H / 2;
+            const y1 = tops[j] + heights[j] / 2;
+            const y2 = tops[i] + heights[i] / 2;
+            // The jog back left runs along the edge of the waiting task's row.
             const d = xs >= xe + 14
                 ? `M${xe} ${y1} H${xe + 7} V${y2} H${xs - 1}`
-                : `M${xe} ${y1} H${xe + 7} V${y2 + (y2 > y1 ? -ROW_H / 2 : ROW_H / 2)} H${xs - 8} V${y2} H${xs - 1}`;
+                : `M${xe} ${y1} H${xe + 7} V${y2 + (y2 > y1 ? -heights[i] / 2 : heights[i] / 2)} H${xs - 8} V${y2} H${xs - 1}`;
             arrows.push(<path key={key} d={d} />);
         });
     });
@@ -353,7 +409,7 @@ export default function ProjectGantt({
     }, [range.first, today, dayW, boxWidth]);
 
     return (
-        <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}`}>
+        <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}${sizing ? ' pg-wrap--sizing' : ''}`}>
         <div className="pg" ref={boxRef}>
             <div className="pg__inner" style={{ width: tableW + timelineW }}>
                 <div className="pg__head" style={{ height: HEAD_H }}>
@@ -434,21 +490,23 @@ export default function ProjectGantt({
                             selection={selecting ? selection : null} indentOf={indentOf}
                             onGrip={canDrag ? startMove({ type: 'task', id: r.task.id }) : null}
                             moving={!!(moving && moving.item.type === 'task' && moving.item.id === r.task.id)}
-                            pending={!!(pendingIds && pendingIds.has(r.task.id))} />
+                            pending={!!(pendingIds && pendingIds.has(r.task.id))}
+                            height={heights[i]} lines={linesOf(r.task)} sizing={!!(sizing && sizing.id === r.task.id)}
+                            onSize={canSize ? startSize(r.task) : null} onResetSize={canSize ? resetSize(r.task) : null} />
                     )))}
 
                     {/* Where a dragged task or group will land. */}
                     {moving && !moving.into && (
-                        <div className="pg-dropline" style={{ top: moving.gap * ROW_H - 1, left: indentOf(landing && landing.group ? 1 : 0) + (selecting ? TICK_W : 0) - 4, width: Math.max(120, tableW - 40) }} />
+                        <div className="pg-dropline" style={{ top: tops[moving.gap] - 1, left: indentOf(landing && landing.group ? 1 : 0) + (selecting ? TICK_W : 0) - 4, width: Math.max(120, tableW - 40) }} />
                     )}
 
                     {/* Weekends, week lines, today and the arrows, over the timeline part. */}
-                    <div className="pg__overlay" style={{ left: tableW, width: timelineW, height: rows.length * ROW_H }}>
+                    <div className="pg__overlay" style={{ left: tableW, width: timelineW, height: bodyH }}>
                         {backdrop}
                         {todayX >= 0 && todayX <= timelineW && (
                             <div className="pg-today" style={{ left: todayX + dayW / 2 }}><span>Today</span></div>
                         )}
-                        <svg className="pg-arrows" width={timelineW} height={rows.length * ROW_H} aria-hidden="true">
+                        <svg className="pg-arrows" width={timelineW} height={bodyH} aria-hidden="true">
                             <defs>
                                 <marker id="pg-arrowhead" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
                                     <path d="M0 0 8 4 0 8z" />
@@ -475,16 +533,22 @@ export default function ProjectGantt({
     );
 }
 
-/** One task: its cells in the table, its bar on the timeline. Click either to open it. */
-function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending }) {
+/**
+ * One task: its cells in the table, its bar on the timeline. Click either to
+ * open it. `height` and `lines`: how tall it is (in pixels, and in lines of
+ * its name); `onSize` / `onResetSize` handle its bottom edge, when it can be resized.
+ */
+function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending,
+    height, lines, sizing, onSize, onResetSize }) {
     const { task, color, level = 0 } = row;
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
     const open = () => (selection ? selection.toggle(task.id) : onOpen(task));
     const label = dates ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}` : task.name;
     return (
-        <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}`} style={{ height: ROW_H }}>
-            <div className="pg__cells" style={{ width: tableW }}>
+        <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}`} style={{ height }}>
+            {/* While its edge is dragged, above the rows below (the blue line sits on the edge). */}
+            <div className={`pg__cells${sizing ? ' pg__cells--menu' : ''}`} style={{ width: tableW }}>
                 {selection && (
                     <button type="button" className="pg__tickcell" style={{ width: TICK_W }} onClick={open}
                         role="checkbox" aria-checked={picked} aria-label={`Select ${task.name}`}>
@@ -502,9 +566,10 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                     switch (c.key) {
                         case 'name':
                             return (
-                                <button key={c.key} type="button" className="pg__td pg__taskname" data-col="name"
+                                <button key={c.key} type="button" className={`pg__td pg__taskname${lines > 1 ? ' pg__taskname--wrap' : ''}`} data-col="name"
                                     style={{ width: c.w, paddingLeft: indentOf(level) }} onClick={open} title={task.name}>
-                                    {task.name}
+                                    {/* A taller row: the name wraps, up to its number of lines. */}
+                                    {lines > 1 ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}>{task.name}</span> : task.name}
                                     {pending && <span className="pg__pending" title="Changed offline, waiting to be sent" aria-label="waiting to be sent" />}
                                 </button>
                             );
@@ -526,6 +591,17 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                             );
                     }
                 })}
+                {onSize && (
+                    <span className="pg__sizer" role="separator" aria-orientation="horizontal"
+                        aria-label={`Row height of ${task.name}: ${lines} ${lines === 1 ? 'line' : 'lines'}`}
+                        title="Drag to make the row taller or shorter · double-click for one line"
+                        onPointerDown={onSize} onDoubleClick={onResetSize} />
+                )}
+                {sizing && (
+                    <span className="pg__sizetip">
+                        {lines} {lines === 1 ? 'line' : 'lines'}{lines > 1 ? ' · double-click edge for 1' : ''}
+                    </span>
+                )}
             </div>
             <div className="pg__track" style={{ width: timelineW }}>
                 {dates && (

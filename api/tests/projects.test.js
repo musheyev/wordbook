@@ -119,6 +119,30 @@ test("deleting a task keeps the colour and unit of the tasks that waited for it"
     assert.deepEqual([kept.color, kept.unit, kept.days, kept.start], ["pink", "hours", 0.5, MON]);
 });
 
+test("cleanTask: a row height in lines, 1 to 5", () => {
+    const t = (lines) => projects.cleanTask({ name: "x", days: 1, start: MON, lines });
+    assert.equal(t(3).lines, 3);
+    assert.equal(t(2.6).lines, 3);
+    assert.equal(t(9).lines, 5);
+    assert.equal(t(0).lines, 1);
+    assert.equal(t("tall").lines, 1);
+    assert.equal("lines" in projects.cleanTask({ name: "x", days: 1, start: MON }), false);
+});
+
+test("a task's row height is saved, kept by edits and by deleting what it waited for", async () => {
+    const { p, a, b } = await abc();
+    const base = { name: "A", days: 1, start: MON };
+    assert.equal(a.lines, 1);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, lines: 3 })).lines, 3);
+    // An edit that leaves it out (an older copy of the app) keeps it.
+    assert.equal((await projects.updateTask(USER, p.id, a.id, base)).lines, 3);
+    assert.equal((await projects.listAll(USER)).tasks.find((x) => x.id === a.id).lines, 3);
+    assert.equal((await projects.updateTask(USER, p.id, a.id, { ...base, lines: 1 })).lines, 1);
+    await projects.updateTask(USER, p.id, b.id, { name: "B", days: 1, after: [a.id], lines: 2 });
+    const { changed } = await projects.deleteTask(USER, p.id, a.id, { [b.id]: MON });
+    assert.equal(changed.find((t) => t.id === b.id).lines, 2);
+});
+
 test("makesLoop", () => {
     const tasks = [{ id: "a", after: [] }, { id: "b", after: ["a"] }];
     assert.equal(projects.makesLoop(tasks, "a", ["b"]), true);
