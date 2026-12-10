@@ -2100,11 +2100,14 @@ body:has(.quiz-back) .link-back { bottom: 80px; }
   font-family: monospace;
   font-size: 0.9em;
 }
+/* Code blocks: a soft gray box with dark text (a black box was too stark
+   against the white note). Same look in the editor below. */
 .card-content pre {
-  background: #2d2d2d;
-  color: #f2f2f2;
-  padding: 12px;
-  border-radius: 6px;
+  background: #f6f7f9;
+  color: var(--cb-ink);
+  border: 1px solid #e3e6eb;
+  padding: 12px 14px;
+  border-radius: 8px;
   overflow-x: auto;
 }
 .card-content pre code { background: transparent; color: inherit; padding: 0; }
@@ -2712,7 +2715,8 @@ html:not(.is-native-app) .note-window__body a img { cursor: pointer; }
   background: #f1f1f1; padding: 1px 5px; border-radius: 4px; font-family: monospace;
 }
 .rte-content .ProseMirror pre {
-  background: #2d2d2d; color: #f2f2f2; padding: 12px; border-radius: 6px; overflow-x: auto;
+  background: #f6f7f9; color: var(--cb-ink); border: 1px solid #e3e6eb;
+  padding: 12px 14px; border-radius: 8px; overflow-x: auto;
 }
 .rte-content .ProseMirror pre code { background: transparent; color: inherit; }
 /* block math nodes render centered like a display equation */
