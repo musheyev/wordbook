@@ -15,10 +15,15 @@
 //
 // A sentence ends at . ! ? … (and closing quotes or brackets) followed by a
 // space, the way read-aloud cuts them (utils/tts.js), and at the end of a
-// line. Lines are paragraphs, headings and list items, or each part of one
-// split with line breaks (linesOf, utils/pauseMarkup.js). Text that isn't
-// read (don't-read, math) isn't sent.
-import { validPause } from './tts';
+// line — but a list number ("1.", "b.") stays with the words after it.
+// Lines are paragraphs, headings and list items, or each part of one split
+// with line breaks (linesOf, utils/pauseMarkup.js). Text that isn't read
+// (don't-read, math) isn't sent.
+//
+// A short line that's all bold ("Own the data") is a label: it's sent as a
+// heading, because it's heard like one. The server puts a topic's pause
+// before its heading, never right after it (api/smartPauses.js).
+import { validPause, LIST_NUMBER } from './tts';
 import { parse, linesOf, isBlank, isPauseOnly, pauseLineAfter } from './pauseMarkup';
 
 const SKIP = '.tts-skip, .katex, [data-type="inline-math"], [data-type="block-math"]';
@@ -26,6 +31,8 @@ const SMART = 'span.tts-pause[data-smart]';
 // Where a sentence ends inside a line: its last mark, before the space.
 const SENTENCE_END = /[.!?׃…]["'”’)\]]*(?=\s)/g;
 const speakable = (t) => /[\p{L}\p{N}]/u.test(t);
+const BOLD = 'strong, b';
+const LABEL_WORDS = 8; // a label is a short line: at most this many words
 
 /**
  * A line's sentences: { text, kind, paused, end } where `end` is where a
@@ -38,9 +45,11 @@ function sentencesOfLine(line, lines, i) {
     let text = '';
     const from = [];
     const chipsAt = [];
+    let allBold = true;
     line.parts.forEach((part) => {
         if (part.nodeType !== Node.TEXT_NODE) { chipsAt.push(text.length); return; }
         if (part.parentElement && part.parentElement.closest(SKIP)) return;
+        if (part.nodeValue.trim() && !(part.parentElement && part.parentElement.closest(BOLD))) allBold = false;
         for (let k = 0; k < part.nodeValue.length; k++) from.push({ node: part, at: k });
         text += part.nodeValue;
     });
@@ -58,6 +67,7 @@ function sentencesOfLine(line, lines, i) {
     for (const m of text.matchAll(SENTENCE_END)) {
         const endIdx = m.index + m[0].length;
         if (!speakable(text.slice(endIdx))) break; // the rest is the line's end
+        if (LIST_NUMBER.test(text.slice(start, endIdx).trim())) continue; // "1." isn't a sentence
         // A chip already there: between the sentence's end and the next words.
         const nextWord = endIdx + text.slice(endIdx).search(/\S/);
         const paused = chipsAt.some((c) => c >= endIdx && c <= nextWord);
@@ -65,6 +75,11 @@ function sentencesOfLine(line, lines, i) {
         add(endIdx, { node: last.node, at: last.at + 1 }, paused);
     }
     add(text.length, null, line.trailing.length > 0 || pauseLineAfter(lines, i));
+    // A label: a short line, all bold, with no punctuation at its end — a
+    // bold sentence ("… is judgment-constrained.") is a key point, and a line
+    // ending in ":" introduces a list; a pause after either helps.
+    if (out.length === 1 && out[0].kind === 'text' && allBold && !/[.!?׃…:;,]["'”’)\]]*$/.test(out[0].text)
+        && out[0].text.split(' ').length <= LABEL_WORDS) out[0].kind = 'heading';
     return out;
 }
 

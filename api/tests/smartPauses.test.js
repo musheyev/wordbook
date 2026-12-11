@@ -39,6 +39,37 @@ test("only usable pauses are kept: real sentences, not the last, not already pau
     assert.deepEqual(usablePauses(null, sentences), []);
 });
 
+test("one pause per change of topic: before its heading, never right after it", () => {
+    // The note the user showed (2026-12-11): pause, heading, pause.
+    const sentences = [
+        S("1. The fundamental shift", "heading"),          // 1
+        S("Historically, teams were capacity-constrained."), // 2
+        S("Our discussion challenges that assumption."),    // 3
+        S("2. Three foundational principles", "heading"),   // 4
+        S("Own the data", "heading"),                       // 5 (a bold label)
+        S("Invest in clean data."),                         // 6
+        S("Build the harness", "heading"),                  // 7
+        S("Make delivery safe."),                           // 8
+    ];
+    const kept = usablePauses([
+        { after: 1, seconds: 1 }, // after the note's title: nothing before it, dropped
+        { after: 3, seconds: 1 }, // end of section 1: kept
+        { after: 4, seconds: 2 }, // after the heading: moves to 3, the longer one wins
+        { after: 5, seconds: 1 }, // after the label: moves to 3 too
+        { after: 6, seconds: 1 }, // end of a principle: kept
+        { after: 7, seconds: 1 }, // after the label: moves to 6
+    ], sentences);
+    assert.deepEqual(kept, [{ after: 3, seconds: 2 }, { after: 6, seconds: 1 }]);
+});
+
+test("no pause before a heading that already has one by hand", () => {
+    const sentences = [S("A fact."), S("Next topic", "heading", true), S("More."), S("Done.")];
+    assert.deepEqual(usablePauses([{ after: 1, seconds: 1 }, { after: 3, seconds: 1 }], sentences), [{ after: 3, seconds: 1 }]);
+    // …and none moved onto a sentence that already has one.
+    const paused = [S("A fact.", "text", true), S("Next topic", "heading"), S("More.")];
+    assert.deepEqual(usablePauses([{ after: 2, seconds: 1 }], paused), []);
+});
+
 // ---- The whole request, with fetch() and the counter faked ----
 let realFetch;
 let asked;
@@ -62,13 +93,14 @@ beforeEach(() => {
 afterEach(() => { global.fetch = realFetch; });
 
 test("asks the model once, counts it, and returns the usable pauses", async () => {
-    const out = await smartPauses("alice", { sentences: [S("Heading", "heading"), S("A fact.")] });
+    const out = await smartPauses("alice", { sentences: [S("A fact."), S("Heading", "heading"), S("More.")] });
     assert.deepEqual(out, { pauses: [{ after: 1, seconds: 1 }] });
     assert.equal(counted, 1);
     assert.equal(asked.model, "gpt-6-luna");
     assert.match(asked.instructions, /How many depends on the note/);
     assert.doesNotMatch(asked.instructions, /one pause per 3 sentences/);
-    assert.equal(asked.input, "1. # Heading\n2. A fact.");
+    assert.match(asked.instructions, /Never pause after a heading/);
+    assert.equal(asked.input, "1. A fact.\n2. # Heading\n3. More.");
     assert.equal(asked.store, false);
 });
 

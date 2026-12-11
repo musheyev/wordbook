@@ -49,3 +49,14 @@ test('a pause goes after each sentence, but not before a pause or after the last
     assert.deepEqual(out, [a, { pause: 0.5, gap: true }, b, c, own, d]);
     assert.equal(withSentenceGaps([a, d], 0)[1], d);
 });
+
+test('a list number stays with its words: "1. The fundamental shift" is one sentence', () => {
+    const texts = (t) => textToChunks(t).map((c) => c.text);
+    assert.deepEqual(texts('1. The fundamental shift'), ['1. The fundamental shift']);
+    assert.deepEqual(texts('b. Own the data. iv. Build the harness.'), ['b. Own the data.', 'iv. Build the harness.']);
+    // A sentence ending in a number is still a sentence.
+    assert.deepEqual(texts('We scored 2. Then we left.'), ['We scored 2.', 'Then we left.']);
+    // …so "Pause after each sentence" never pauses after "1." alone.
+    const out = withSentenceGaps(textToChunks('1. The shift. It matters.'), 1);
+    assert.deepEqual(out.map((c) => c.text || 'pause'), ['1. The shift.', 'pause', 'It matters.']);
+});
