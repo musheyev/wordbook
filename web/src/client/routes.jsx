@@ -13,6 +13,7 @@ import NoteLinkPage from './pages/NoteLinkPage';
 import BookmarksPage from './pages/BookmarksPage';
 import ProjectsPage from './pages/ProjectsPage';
 import MorePage from './pages/MorePage';
+import ReadAloudPage from './pages/ReadAloudPage';
 import PrivacyPage from './pages/PrivacyPage';
 import SupportPage from './pages/SupportPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -117,6 +118,8 @@ export const routes = [
       // A note link's address (utils/noteLinks.js): opens the note in a notebook.
       { path: 'note/:type/:id', Component: NoteLinkPage },
       { path: 'more', Component: MorePage },
+      // This device's read-aloud settings (on a phone: More → Read-aloud).
+      { path: 'read-aloud', Component: ReadAloudPage },
       // Open to everyone, signed in or not (App Store requirements).
       { path: 'privacy', Component: PrivacyPage },
       { path: 'support', Component: SupportPage },

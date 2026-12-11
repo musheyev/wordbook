@@ -27,6 +27,9 @@
 //                        foreign words and at the end of such a line
 //   removeAllPauses      every pause
 //
+// Smart pauses (the AI's, utils/smartPauses.js) use linesOf and friends
+// from here too.
+//
 // A "line" is a paragraph, heading or list item — or each part of one split
 // with line breaks (Shift+Enter, or pasted text). Blank lines between don't
 // count.
@@ -48,7 +51,7 @@
 // 16. "ג (Gimel)" (2 of 7) still doesn't count: it's mostly the English name.
 import { DEFAULT_PAUSE, validPause } from './tts';
 
-const parse = (html) => new DOMParser().parseFromString(html || '', 'text/html');
+export const parse = (html) => new DOMParser().parseFromString(html || '', 'text/html');
 const PAUSE = 'span.tts-pause';
 const FOREIGN_SHARE = 0.34;
 const letters = (s) => (s.match(/\p{L}/gu) || []).length;
@@ -78,7 +81,7 @@ const foreignWeight = (node, text = node.nodeValue) => {
 //   pauses    pause chips in it; trailing = those at its very end
 //   parts     its text nodes and pause chips, in order (to find a spot
 //             inside the line, like its "—")
-function linesOf(doc) {
+export function linesOf(doc) {
     const out = [];
     const newLine = (block) => ({ block, br: null, text: '', foreign: 0, pauses: [], trailing: [], parts: [] });
     [...doc.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6')]
@@ -107,8 +110,8 @@ function linesOf(doc) {
     return out;
 }
 
-const isBlank = (line) => !line.text.trim() && !line.pauses.length;
-const isPauseOnly = (line) => !line.text.trim() && line.pauses.length > 0;
+export const isBlank = (line) => !line.text.trim() && !line.pauses.length;
+export const isPauseOnly = (line) => !line.text.trim() && line.pauses.length > 0;
 const isForeign = (foreign, text) => foreign > 0 && foreign >= FOREIGN_SHARE * weight(text);
 const isForeignLine = (line) => isForeign(line.foreign, line.text);
 
@@ -214,7 +217,7 @@ function appendPause(doc, line, s) {
 
 // Whether the next line that isn't blank is just a pause (one on a line of
 // its own right after lines[i]) — that already counts as a pause at its end.
-function pauseLineAfter(lines, i) {
+export function pauseLineAfter(lines, i) {
     for (let j = i + 1; j < lines.length; j++) {
         if (isBlank(lines[j])) continue;
         return isPauseOnly(lines[j]);

@@ -25,6 +25,13 @@ export const TtsPause = Node.create({
                 parseHTML: (el) => validPause(el.getAttribute('data-seconds')) || DEFAULT_PAUSE,
                 renderHTML: (attrs) => ({ 'data-seconds': String(attrs.seconds) }),
             },
+            // Put there by Smart pauses (utils/smartPauses.js): data-smart="1",
+            // kept through edits so "Remove smart pauses" still finds it.
+            smart: {
+                default: false,
+                parseHTML: (el) => el.getAttribute('data-smart') === '1',
+                renderHTML: (attrs) => (attrs.smart ? { 'data-smart': '1' } : {}),
+            },
         };
     },
 

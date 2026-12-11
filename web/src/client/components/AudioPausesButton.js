@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { TTS_PAUSES } from '../utils/tts';
 import {
     setAllPauses, addForeignPauses, addLinePauses, removeForeignPauses, removeAllPauses, countPauses,
 } from '../utils/pauseMarkup';
+import { noteSentences, addSmartPauses, removeSmartPauses, countSmartPauses } from '../utils/smartPauses';
+import { requestSmartPauses } from '../actions';
 import useNoteChange from '../utils/useNoteChange';
 import NoteChangeToast from './NoteChangeToast';
 
@@ -11,11 +13,15 @@ import NoteChangeToast from './NoteChangeToast';
 // change the note's read-aloud pauses all at once, without opening the
 // editor (utils/pauseMarkup.js):
 //
+//   Smart pauses  AI                                   [Add]
+//     an AI picks the moments worth a pause and adds 1–2 s there
+//     (utils/smartPauses.js, api/smartPauses.js; a few seconds)
 //   Set all pauses (12)                    [1s] [2s] [3s] [5s]
 //   Add between foreign language lines     [1s] [2s] [3s] [5s]
 //     (and, on a line with foreign words before its "—", a pause before
 //     the "—" and one at the line's end)
 //   Add at the end of every line           [1s] [2s] [3s] [5s]
+//   Remove smart pauses (the AI's only; shown when there are some)
 //   Remove pauses between foreign language lines
 //   Remove all pauses
 //
@@ -25,12 +31,21 @@ import NoteChangeToast from './NoteChangeToast';
 // Saved straight away, with Undo (utils/useNoteChange.js).
 export default function AudioPausesButton({ card }) {
     const isAdmin = useSelector((state) => state.isAdmin);
+    const dispatch = useDispatch();
     const [open, setOpen] = useState(false);
     const note = useNoteChange(card);
 
     if (!isAdmin) return null;
 
     const total = countPauses(card.content);
+    const smart = countSmartPauses(card.content);
+    // Ask the AI where to pause, then put the pauses in this same html.
+    const addSmart = async (html) => {
+        const sentences = noteSentences(html);
+        if (sentences.length < 2) return { html, count: 0 };
+        return addSmartPauses(html, await dispatch(requestSmartPauses(sentences)));
+    };
+    const smartDone = (n, r) => `Added ${pauses(n)}${r.ones && r.twos ? ` (1s ×${r.ones}, 2s ×${r.twos})` : ` of ${r.twos ? 2 : 1}s`}.`;
     const pauses = (n) => `${n} ${n === 1 ? 'pause' : 'pauses'}`;
     const run = (...args) => { setOpen(false); note.run(...args); };
 
@@ -54,6 +69,16 @@ export default function AudioPausesButton({ card }) {
                 <>
                     <div className="cb-menu__backdrop" onMouseDown={() => setOpen(false)} />
                     <div className="cb-menu__list pause-menu" role="menu">
+                        <div className="pause-menu__row pause-menu__row--smart">
+                            <span className="pause-menu__label">
+                                <span>Smart pauses <span className="pause-menu__ai">AI</span></span>
+                                <span className="pause-menu__hint">AI finds the moments worth a pause — a key fact, a rule, a question, before a list — and adds 1–2 s there</span>
+                            </span>
+                            <button type="button" className="pause-menu__add"
+                                onClick={() => run(addSmart, smartDone, 'No new pauses needed here.')}>
+                                Add
+                            </button>
+                        </div>
                         <div className="pause-menu__row">
                             <span className="pause-menu__label">
                                 Set all pauses
@@ -82,6 +107,13 @@ export default function AudioPausesButton({ card }) {
                                 'Every line already ends with a pause.'))}
                         </div>
                         <div className="pause-menu__sep" role="separator" />
+                        {smart > 0 && (
+                            <button type="button" role="menuitem"
+                                onClick={() => run(removeSmartPauses, (n) => `Removed ${pauses(n)} added by AI.`,
+                                    'No smart pauses here.')}>
+                                Remove smart pauses ({smart})
+                            </button>
+                        )}
                         <button type="button" role="menuitem"
                             onClick={() => run(removeForeignPauses, (n) => `Removed ${pauses(n)} from foreign language lines.`,
                                 'No pauses on foreign language lines.')}>

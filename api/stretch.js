@@ -84,7 +84,7 @@ class StretchError extends Error {
  * moment can't both slip past the limit.
  *
  * @param {string} userName
- * @param {'stretch'|'check'} kind
+ * @param {'stretch'|'check'|'pauses'} kind
  * @param {number} limit uses allowed per day
  * @throws {StretchError} 429 when today's limit is used up
  */
@@ -100,9 +100,11 @@ async function reserve(userName, kind, limit) {
         }).promise();
     } catch (err) {
         if (err.name === "ConditionalCheckFailedException") {
-            throw new StretchError(429, kind === "check"
-                ? `That's today's ${limit} second opinions. The rules alone will check answers until tomorrow.`
-                : "That's today's limit for Stretch quizzes. Try again tomorrow.");
+            const messages = {
+                check: `That's today's ${limit} second opinions. The rules alone will check answers until tomorrow.`,
+                pauses: "That's today's limit for smart pauses. Try again tomorrow.",
+            };
+            throw new StretchError(429, messages[kind] || "That's today's limit for Stretch quizzes. Try again tomorrow.");
         }
         throw err;
     }
@@ -353,4 +355,5 @@ async function secondOpinion(userName, body = {}) {
     return { correct: reply.correct === true, why: str(reply.why, 200) };
 }
 
-module.exports = { makeStretchCards, secondOpinion, StretchError };
+// askModel and reserve are shared with ../smartPauses.js (Smart pauses).
+module.exports = { makeStretchCards, secondOpinion, StretchError, askModel, reserve, leastEffort };

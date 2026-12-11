@@ -9,7 +9,8 @@ import { useClassroomsSummary } from '../components/ClassroomsNav';
 
 // More (/more), the last tab of the phone's bottom bar. The bar has room for
 // five tabs, so the links used less often live here: My Classrooms (for
-// people in one; components/ClassroomsNav.js), Tags, My Bookmarks, My
+// people in one; components/ClassroomsNav.js), Tags, My Bookmarks,
+// Read-aloud (this device's read-aloud settings, pages/ReadAloudPage.js), My
 // Quizzes and Admin (both admins only; the /admin hub lists the admin
 // pages), and the account with Log out.
 // On desktop the side panel shows these directly and has no More link.
@@ -37,6 +38,7 @@ function MorePage({ auth, isAdmin, logoutCurrentUser }) {
         }] : []),
         { to: '/tags', icon: 'tags', label: 'My Tags', hint: 'Everything you tagged, by tag' },
         { to: '/bookmarks', icon: 'star outline', label: 'My Bookmarks', hint: 'Notes and words you starred' },
+        { to: '/read-aloud', icon: 'volume up', label: 'Read-aloud', hint: 'Audio controls, pauses, voices' },
         ...(isAdmin ? [{ to: '/quizzes', icon: 'question circle outline', label: 'My Quizzes', hint: 'Quizzes you saved' }] : []),
         ...(isAdmin ? [{ to: '/admin', icon: 'shield alternate', label: 'Admin', hint: 'Users, images, audio clean-up' }] : []),
     ];
