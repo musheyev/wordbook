@@ -8,7 +8,8 @@
 // listening, across sentences: back from
 // the start of a sentence continues into the end of the one before. The
 // last few sentences' audio stays in memory (KEEP_BEHIND) so that's instant.
-import { getChosenSpeeds, htmlToChunks, chunkRequest } from './tts';
+import { getChosenSpeeds, htmlToChunks, chunkRequest, withSentenceGaps } from './tts';
+import { getSentenceGap } from './readAloudSettings';
 import { apiFetch } from '../native/auth';
 import { chunkAudio } from '../offline/audio';
 import { site } from './site';
@@ -108,6 +109,15 @@ async function fetchChunkUrl(chunk) {
     return URL.createObjectURL(await chunkAudio(chunk));
 }
 
+// What a reading plays: its chunks, plus "Pause after each sentence" if it's
+// on (utils/readAloudSettings.js) — not in voice previews or the quiz,
+// which read one short thing at a time.
+function withGaps(chunks, sourceId) {
+    const list = Array.isArray(chunks) ? chunks : [];
+    if (sourceId === 'quiz' || sourceId === 'voice-preview') return list;
+    return withSentenceGaps(list, getSentenceGap());
+}
+
 class TtsPlayer {
     constructor() {
         this.queue = [];
@@ -175,7 +185,7 @@ class TtsPlayer {
 
     async play(chunks, meta = {}) {
         this.stop(false);
-        this.queue = Array.isArray(chunks) ? chunks : [];
+        this.queue = withGaps(chunks, meta.sourceId);
         this.sourceId = meta.sourceId || null;
         this.title = meta.title || '';
         this.error = '';
@@ -193,7 +203,7 @@ class TtsPlayer {
      */
     cue(chunks, meta = {}) {
         this.stop(false);
-        this.queue = Array.isArray(chunks) ? chunks : [];
+        this.queue = withGaps(chunks, meta.sourceId);
         this.sourceId = meta.sourceId || null;
         this.title = meta.title || '';
         this.error = '';

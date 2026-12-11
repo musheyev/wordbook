@@ -1476,6 +1476,20 @@ export const requestSecondOpinion = (body) => async (dispatch, getState, api) =>
   } catch (err) { throw stretchErrorOf(err); }
 };
 
+/**
+ * Ask where an AI would pause a note's reading (api/smartPauses.js; the
+ * Audio pauses menu, utils/smartPauses.js).
+ * @param {Array<{text, kind, paused}>} sentences the note's, in order
+ * @returns {Promise<Array<{after: number, seconds: number}>>} after: 1-based
+ * @throws {Error} with a message for the user
+ */
+export const requestSmartPauses = (sentences) => async (dispatch, getState, api) => {
+  try {
+    const res = await api.post('/tts/smart-pauses', { sentences }, JSON_HEADERS);
+    return Array.isArray(res.data && res.data.pauses) ? res.data.pauses : [];
+  } catch (err) { throw stretchErrorOf(err); }
+};
+
 // The server's answer as { linksTo, linkedFrom }, each a list.
 const noteLinksOf = (data) => ({
   linksTo: Array.isArray(data && data.linksTo) ? data.linksTo : [],

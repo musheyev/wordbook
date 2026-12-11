@@ -84,7 +84,7 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
     const inAdminArea = ADMIN_PAGES.some((page) => location.pathname.startsWith(page.to))
         || location.pathname === '/admin';
     const inMoreArea = inAdminArea || location.pathname === '/more' || location.pathname === '/tags' || tagName !== ''
-        || location.pathname === '/quizzes' || location.pathname === '/bookmarks';
+        || location.pathname === '/quizzes' || location.pathname === '/bookmarks' || location.pathname === '/read-aloud';
 
     const [confirmingLogout, setConfirmingLogout] = React.useState(false);
     // Warns when offline changes to My Projects are still waiting (utils/logoutWording.js).

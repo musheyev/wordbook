@@ -726,6 +726,14 @@ nav-button-as-link {
 }
 .cb-menu__list .pause-menu__len:hover { border-color: var(--cb-accent); color: var(--cb-accent); background: var(--cb-accent-weak); }
 .pause-menu__sep { height: 1px; margin: 6px 4px; background: var(--cb-border); }
+/* Smart pauses (AI), the menu's first row. */
+.pause-menu__row--smart { margin-bottom: 4px; border: 1px solid #d6e2fb; border-radius: 8px; background: #f5f8ff; }
+.pause-menu__ai { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #e0882b; color: #fff; font-size: 0.65rem; font-weight: 700; vertical-align: 1px; }
+.cb-menu__list .pause-menu__add {
+  flex: none; padding: 4px 12px; border: 1px solid var(--cb-accent); border-radius: 6px; background: #fff;
+  color: var(--cb-accent); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+}
+.cb-menu__list .pause-menu__add:hover { background: var(--cb-accent-weak); }
 /* Phones: these toolbar buttons can land anywhere in the wrapped row, and a
    menu pinned to the button's right edge ran off the left of the screen. So
    anchor the menu to the toolbar ROW instead (.card-header-actions is
@@ -1608,13 +1616,28 @@ body:has(.quiz-back) .link-back { bottom: 80px; }
 .read-aloud__voice:hover { background: var(--cb-surface); }
 .read-aloud__voice.on { background: var(--cb-accent-weak); color: var(--cb-accent); font-weight: 500; }
 .read-aloud__none { padding: 6px 8px; font-size: 0.8rem; color: var(--cb-ink-3); }
-/* "Show read-aloud marks in notes" at the foot of the voice menu (sticky, so
-   it's there without scrolling the voices). */
-.read-aloud__marks {
-  position: sticky; bottom: -8px; display: flex; align-items: center; gap: 8px;
-  margin: 6px -8px -8px; padding: 10px 12px; border-top: 1px solid var(--cb-border);
-  background: var(--cb-surface-2); font-size: 0.82rem; color: var(--cb-ink-2); cursor: pointer;
+/* The foot of the voice menu: "Pause after each sentence" and "Show
+   read-aloud marks in notes" (sticky, so they're there without scrolling
+   the voices). */
+.read-aloud__foot {
+  position: sticky; bottom: -8px; margin: 6px -8px -8px; border-top: 1px solid var(--cb-border);
+  background: var(--cb-surface-2);
 }
+.read-aloud__gap { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 2px; }
+.read-aloud__gap-label { font-size: 0.75rem; color: var(--cb-ink-3); }
+.read-aloud__marks {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  font-size: 0.82rem; color: var(--cb-ink-2); cursor: pointer;
+}
+/* Off · ½ s · 1 s · 1½ s (SentenceGapPicker): the read-aloud menu and the
+   Read-aloud page. */
+.gap-pick { display: flex; gap: 4px; }
+.gap-pick__btn {
+  flex: 1 1 0; min-width: 0; padding: 4px 0; border: 1px solid var(--cb-border-strong); border-radius: 999px; background: none;
+  font-size: 0.78rem; color: var(--cb-ink-2); cursor: pointer;
+}
+.gap-pick__btn:hover { border-color: var(--cb-accent); }
+.gap-pick__btn.on { background: var(--cb-accent-weak); border-color: var(--cb-accent); color: var(--cb-accent); font-weight: 600; }
 .read-aloud__marks input { margin: 0; }
 /* "First sentence of each note only", at the top of Play all's menu. */
 .read-aloud__first {
@@ -5228,3 +5251,21 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
   font-size: 0.8rem; line-height: 1.35; width: max-content; max-width: 340px; transform: rotate(2deg);
 }
 .nb-grid__error { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fdecec; color: var(--cb-danger); font-size: 0.88rem; }
+
+/* Read-aloud settings page (pages/ReadAloudPage.js; phone: More → Read-aloud). */
+.read-aloud-page { max-width: 560px; }
+.read-aloud-page__back { display: inline-block; margin-bottom: 4px; color: var(--cb-accent); font-size: 0.92rem; text-decoration: none; }
+.read-aloud-page__section { margin: 6px 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cb-ink-3); }
+.read-aloud-page__row { display: flex; align-items: center; gap: 14px; padding: 14px 2px; border-bottom: 1px solid var(--cb-border); }
+.read-aloud-page__row:first-of-type { border-top: 1px solid var(--cb-border); }
+.read-aloud-page__row--stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.read-aloud-page__text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.read-aloud-page__label { font-weight: 600; color: var(--cb-ink); }
+.read-aloud-page__hint { font-size: 0.84rem; color: var(--cb-ink-2); }
+.read-aloud-page .gap-pick__btn { padding: 8px 0; font-size: 0.9rem; }
+.read-aloud-page .read-aloud__speed-btn { padding: 7px 0; font-size: 0.85rem; }
+/* The voice picker, as in the read-aloud menu but on the page: its "Voice
+   for" row isn't pinned, and the voices are a bounded list. */
+.read-aloud-page__voices { border: 1px solid var(--cb-border); border-radius: var(--cb-radius-sm, 8px); padding: 8px; }
+.read-aloud-page__voices .read-aloud__lang-pick { position: static; margin: 0 0 8px; padding: 0 0 8px; background: none; }
+.read-aloud-page__voices .read-aloud__lang { max-height: 320px; overflow-y: auto; }

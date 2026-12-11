@@ -9,8 +9,10 @@ import { reportNoteAudio } from './ttsPlayer';
 //
 //   const note = useNoteChange(card);
 //   note.run(change, done, none)
-//     change(html) -> { html, count }; done(count) -> message; none = message
-//     when nothing changed (nothing is saved then)
+//     change(html) -> { html, count } (or a promise of it: Smart pauses asks
+//     the server first; if it fails, its error's message is shown);
+//     done(count, result) -> message; none = message when nothing changed
+//     (nothing is saved then)
 //   note.busy, note.toast ({ text, before? }), note.undo()
 const UNDO_MS = 10000;
 
@@ -34,16 +36,25 @@ export default function useNoteChange(card) {
 
     const run = async (change, done, none) => {
         const before = card.content || '';
-        const { html, count } = change(before);
-        if (!count) { show({ text: none }); return; }
         setBusy(true);
         try {
-            await save(html);
-            show({ text: done(count), before });
-        } catch (err) {
-            show({ text: 'Couldn’t save the note. Try again.' });
+            let result;
+            try {
+                result = await change(before);
+            } catch (err) {
+                show({ text: (err && err.message) || 'Couldn’t make that change. Try again.' });
+                return;
+            }
+            if (!result.count) { show({ text: none }); return; }
+            try {
+                await save(result.html);
+                show({ text: done(result.count, result), before });
+            } catch (err) {
+                show({ text: 'Couldn’t save the note. Try again.' });
+            }
+        } finally {
+            setBusy(false);
         }
-        setBusy(false);
     };
 
     const undo = async () => {

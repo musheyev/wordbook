@@ -80,19 +80,51 @@ const speakable = (t) => /[\p{L}\p{N}]/u.test(t);
 
 // Chunks for text in no particular language: sentences, each split where it
 // switches between Hebrew and English. `lang` forces one language instead.
+//
+// The last chunk of a sentence that ends here gets `end: true`, so the
+// player can add a pause after it ("Pause after each sentence",
+// withSentenceGaps). A sentence ends at . ! ? … and at a line's end; the
+// text's last sentence ends here only if the text does (a Spanish phrase
+// marked inside a line, "Yo estoy — I am", goes on in the next stretch).
+const ENDS_SENTENCE = /([.!?׃…]["'”’)\]]*|\n)\s*$/;
 function chunksOf(text, lang) {
     const chunks = [];
-    for (const sentence of sentencesOf(text)) {
+    const sentences = sentencesOf(text);
+    sentences.forEach((sentence, i) => {
+        const from = chunks.length;
         if (lang) {
             if (speakable(sentence)) chunks.push({ text: sentence, lang });
-            continue;
+        } else {
+            for (const run of splitByLanguage(sentence)) {
+                const t = run.text.trim();
+                if (speakable(t)) chunks.push({ text: t, lang: run.lang });
+            }
         }
-        for (const run of splitByLanguage(sentence)) {
-            const t = run.text.trim();
-            if (speakable(t)) chunks.push({ text: t, lang: run.lang });
-        }
-    }
+        const ends = i < sentences.length - 1 || ENDS_SENTENCE.test(text);
+        if (ends && chunks.length > from) chunks[chunks.length - 1].end = true;
+    });
     return chunks;
+}
+
+/**
+ * "Pause after each sentence" (utils/readAloudSettings.js): a pause of
+ * `seconds` after each chunk that ends a sentence (`end`), unless a pause
+ * (the note's own) comes next anyway, or it's the last chunk. These pauses
+ * are marked `gap`. With 0 seconds the chunks are returned as they are.
+ *
+ * @param {Array} chunks
+ * @param {number} seconds
+ * @returns {Array}
+ */
+export function withSentenceGaps(chunks, seconds) {
+    if (!seconds || !Array.isArray(chunks)) return chunks;
+    const out = [];
+    chunks.forEach((c, i) => {
+        out.push(c);
+        const next = chunks[i + 1];
+        if (c.end && !c.pause && next && !next.pause) out.push({ pause: seconds, gap: true });
+    });
+    return out;
 }
 
 export function textToChunks(text) {

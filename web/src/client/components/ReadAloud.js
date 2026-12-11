@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ttsPlayer from '../utils/ttsPlayer';
-import {
-    getChosenVoices, setChosenVoice, TTS_LANGUAGES, TTS_SPEEDS, getChosenSpeeds, setChosenSpeed,
-    getFirstSentenceOnly, setFirstSentenceOnly,
-} from '../utils/tts';
-import { loadVoices } from '../utils/ttsVoices';
+import { getFirstSentenceOnly, setFirstSentenceOnly } from '../utils/tts';
 import { getShowTtsMarks, setShowTtsMarks } from '../utils/ttsMarks';
+import VoiceSpeedPicker from './VoiceSpeedPicker';
+import SentenceGapPicker from './SentenceGapPicker';
 
 let uid = 0;
 
@@ -19,19 +17,15 @@ let uid = 0;
 // start or get it ready too — a note's is "note:<id>" (utils/noteAudio.js),
 // so the button shows the note playing from the big controls, and plays it
 // when it's only ready there.
+// The ⌄ menu: voice and speed per language (VoiceSpeedPicker), "Pause after
+// each sentence" (SentenceGapPicker) and "Show read-aloud marks" — all
+// remembered on this device; on a phone they're on More → Read-aloud too.
 function ReadAloud({ getChunks, title, label, sourceId, voices: withVoices = true, firstSentence = false }) {
     const ownId = useRef(`ra${++uid}`);
     const idRef = { current: sourceId || ownId.current };
     const [state, setState] = useState(ttsPlayer.snapshot());
     const [error, setError] = useState('');
     const [menuOpen, setMenuOpen] = useState(false);
-    // The voice picker shows one language at a time (there are six, each with
-    // many voices). "Default" is the app's voice for that language
-    // (DEFAULT_VOICES; otherwise Google's).
-    const [pickerLang, setPickerLang] = useState('en-US');
-    const [voices, setVoices] = useState({});
-    const [chosen, setChosen] = useState(getChosenVoices());
-    const [speeds, setSpeeds] = useState(getChosenSpeeds());
     const [showMarks, setShowMarks] = useState(getShowTtsMarks);
     const [firstOnly, setFirstOnly] = useState(getFirstSentenceOnly);
 
@@ -54,22 +48,7 @@ function ReadAloud({ getChunks, title, label, sourceId, voices: withVoices = tru
         if (snap.error) setError(snap.error);
     };
 
-    const showLang = async (lang) => {
-        setPickerLang(lang);
-        if (voices[lang]) return;
-        const list = await loadVoices(lang);
-        setVoices((prev) => ({ ...prev, [lang]: list }));
-    };
-
-    const openMenu = () => {
-        const next = !menuOpen;
-        setMenuOpen(next);
-        if (next) showLang(pickerLang);
-    };
-
-    const pick = (lang, name) => { setChosenVoice(lang, name); setChosen(getChosenVoices()); };
-    // Takes effect from the next sentence read in that language.
-    const pickSpeed = (lang, speed) => { setChosenSpeed(lang, speed); setSpeeds(getChosenSpeeds()); };
+    const openMenu = () => setMenuOpen((v) => !v);
 
     const playIcon = state.status === 'loading' ? 'spinner loading'
         : (mine && state.status === 'playing') ? 'pause' : 'volume up';
@@ -112,49 +91,25 @@ function ReadAloud({ getChunks, title, label, sourceId, voices: withVoices = tru
                                     First sentence of each note only
                                 </label>
                             )}
-                            <label className="read-aloud__lang-pick">
-                                Voice for
-                                <select value={pickerLang} onChange={(e) => showLang(e.target.value)}>
-                                    {TTS_LANGUAGES.map((l) => (
-                                        <option key={l.code} value={l.code}>
-                                            {l.label}{chosen[l.code] ? ' •' : ''}{speeds[l.code] ? ` (${speeds[l.code]}×)` : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <div className="read-aloud__speed" role="group" aria-label="Reading speed">
-                                <span className="read-aloud__speed-label">Speed</span>
-                                {TTS_SPEEDS.map((sp) => (
-                                    <button type="button" key={sp} aria-pressed={(speeds[pickerLang] || 1) === sp}
-                                        className={`read-aloud__speed-btn${(speeds[pickerLang] || 1) === sp ? ' on' : ''}`}
-                                        onClick={() => pickSpeed(pickerLang, sp)}>
-                                        {sp}×
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="read-aloud__lang">
-                                <button type="button" className={`read-aloud__voice${!chosen[pickerLang] ? ' on' : ''}`}
-                                    onClick={() => pick(pickerLang, '')}>Default</button>
-                                {(voices[pickerLang] || []).map((v) => (
-                                    <button type="button" key={v.name}
-                                        className={`read-aloud__voice${chosen[pickerLang] === v.name ? ' on' : ''}`}
-                                        onClick={() => pick(pickerLang, v.name)}>
-                                        {v.label}
-                                        {v.gender && <span className={`voice-pick__gender voice-pick__gender--${v.gender}`}>{v.gender}</span>}
-                                    </button>
-                                ))}
-                                {!voices[pickerLang] && <div className="read-aloud__none">Loading voices…</div>}
-                                {voices[pickerLang] && voices[pickerLang].length === 0 && (
-                                    <div className="read-aloud__none">No voices found</div>
-                                )}
-                            </div>
-                            {/* Notes being read show how they're read aloud too
+                            {/* Voice and speed per language (VoiceSpeedPicker). */}
+                            <VoiceSpeedPicker />
+                            {/* Kept in view at the foot of the menu: "Pause
+                                after each sentence" (takes effect the next
+                                time something starts being read;
+                                utils/readAloudSettings.js), and whether notes
+                                being read show how they're read aloud too
                                 (utils/ttsMarks.js). */}
-                            <label className="read-aloud__marks">
-                                <input type="checkbox" checked={showMarks}
-                                    onChange={(e) => { setShowTtsMarks(e.target.checked); setShowMarks(e.target.checked); }} />
-                                Show read-aloud marks in notes
-                            </label>
+                            <div className="read-aloud__foot">
+                                <div className="read-aloud__gap">
+                                    <span className="read-aloud__gap-label">Pause after each sentence</span>
+                                    <SentenceGapPicker />
+                                </div>
+                                <label className="read-aloud__marks">
+                                    <input type="checkbox" checked={showMarks}
+                                        onChange={(e) => { setShowTtsMarks(e.target.checked); setShowMarks(e.target.checked); }} />
+                                    Show read-aloud marks in notes
+                                </label>
+                            </div>
                         </div>
                     </>
                 )}

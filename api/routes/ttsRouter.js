@@ -7,6 +7,10 @@
  *        what an item (a note, a word…) is read as now, so audio it no
  *        longer uses can be cleaned up (../tts-refs.js) -> { audio, released }
  *
+ *   POST /tts/smart-pauses { sentences: [{ text, kind, paused }] }
+ *        where an AI would pause a note's reading (admins only, OpenAI;
+ *        ../smartPauses.js) -> { pauses: [{ after, seconds }] }
+ *
  * Signed-in only: keeps the Google key server-side and lets us attribute usage.
  */
 const express = require("express");
@@ -14,6 +18,9 @@ const tts = require("../tts");
 const ttsRefs = require("../tts-refs");
 const log = require("../logger");
 const { getCurentUserFromToken } = require("../auth");
+const { isAdmin } = require("../cognitoUsers");
+const { smartPauses } = require("../smartPauses");
+const { StretchError } = require("../stretch");
 
 const ttsRouter = express.Router();
 
@@ -25,6 +32,25 @@ ttsRouter.use(async (req, res, next) => {
         next();
     } catch (err) {
         res.status(401).end("Your login session expired. Please log in again.");
+    }
+});
+
+// Smart pauses cost money (OpenAI), so they're for admins only, like the
+// Audio pauses menu that asks for them.
+ttsRouter.post("/smart-pauses", async (req, res) => {
+    try {
+        if (!(await isAdmin(req.cookies.id_token))) {
+            res.status(403).json({ error: "This is only for admins." });
+            return;
+        }
+        res.json(await smartPauses(req.userName, req.body || {}));
+    } catch (err) {
+        if (err instanceof StretchError) {
+            res.status(err.status).json({ error: err.message });
+            return;
+        }
+        log("smart pauses error: " + err);
+        res.status(500).json({ error: "Something went wrong." });
     }
 });
 

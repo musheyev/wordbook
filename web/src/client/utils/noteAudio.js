@@ -3,7 +3,10 @@
 //   - Opening a note (SearchResult) gets it ready to play in the big
 //     controls (PlayerPanel): ttsPlayer.cue() — ▶ there, or the note's own
 //     read-aloud button, plays it.
-//       · On a phone, always: the controls come up with the note.
+//       · On a phone: the controls come up with the note — unless
+//         "Open audio controls with each note" is off (More → Read-aloud,
+//         utils/readAloudSettings.js); then they come up only when
+//         something is played.
 //       · Everywhere, when another note (or a word, or a selection) was
 //         being read: that stops, and the controls switch to this note.
 //     A notebook's Play all / Play selected (a reading of several notes)
@@ -17,6 +20,7 @@
 import ttsPlayer from './ttsPlayer';
 import { cardChunks } from './tts';
 import { isPhoneLayout } from './phoneLayout';
+import { getOpenControlsWithNote } from './readAloudSettings';
 
 /** The player's sourceId for one note's reading (its read-aloud button uses it too). */
 export const noteSource = (cardId) => `note:${cardId}`;
@@ -45,7 +49,12 @@ export function noteOpened(card) {
     if (snap.sourceId === source && snap.status !== 'ready') return;
     const somethingElse = snap.status !== 'idle' && snap.sourceId !== source;
     if (somethingElse && keeps(snap)) return;
-    if (!somethingElse && snap.sourceId !== source && !isPhone()) return; // computers: controls only once something plays
+    // Computers, and phones with "Open audio controls with each note" off:
+    // controls only once something plays. On such a phone, a note that's
+    // only ready there (not started) is put away instead of replaced.
+    const cueOnOpen = isPhone() && getOpenControlsWithNote();
+    if (isPhone() && !cueOnOpen && !autoplay && snap.status === 'ready') { ttsPlayer.stop(); return; }
+    if (!somethingElse && snap.sourceId !== source && !cueOnOpen) return;
     const chunks = cardChunks(card);
     const meta = { title: card.title, sourceId: source };
     if (autoplay) ttsPlayer.play(chunks, meta);
