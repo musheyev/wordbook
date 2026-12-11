@@ -70,10 +70,22 @@ function splitByLanguage(s) {
     return runs;
 }
 
+// A number or letter that numbers a line ("1.", "b.", "iv."): it ends with a
+// full stop, but it isn't a sentence — "1. The fundamental shift" is one.
+export const LIST_NUMBER = /^(?:\d{1,3}|[a-z]|[ivxlcdm]{1,6})\.$/i;
+
+// Text -> its sentences, cut after . ! ? … and at line breaks; a list number
+// stays with the words after it.
 const sentencesOf = (text) => String(text || '')
     .split(/(?<=[.!?׃…])\s+|\n+/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .reduce((out, s) => {
+        const last = out.length - 1;
+        if (last >= 0 && LIST_NUMBER.test(out[last])) out[last] = `${out[last]} ${s}`;
+        else out.push(s);
+        return out;
+    }, []);
 
 // Something to say: a chunk of only punctuation (a lone "—") is dropped.
 const speakable = (t) => /[\p{L}\p{N}]/u.test(t);
