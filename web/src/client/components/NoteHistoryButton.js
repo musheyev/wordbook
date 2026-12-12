@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useDispatch } from 'react-redux';
 import { restoreNoteVersion } from '../actions';
 import { reportNoteAudio } from '../utils/ttsPlayer';
@@ -57,11 +58,15 @@ export default function NoteHistoryButton({ card, disabled, disabledTitle }) {
             <button type="button" className="card-tool" title={disabled ? disabledTitle : 'History'}
                 aria-label="History" disabled={disabled} onClick={() => setOpen(true)}>
                 <i className="history icon"></i>
+                <span className="card-tool__name">History</span>
             </button>
-            {open && (
+            {/* On the page itself: on phones this button is in the ⋯ sheet,
+                which closes (NoteMoreMenu.js). */}
+            {open && createPortal(
                 <Suspense fallback={null}>
                     <NoteHistory card={card} onClose={close} onRestored={onRestored} />
-                </Suspense>
+                </Suspense>,
+                document.body
             )}
             <NoteChangeToast note={{ toast, undo }} />
         </>

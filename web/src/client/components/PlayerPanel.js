@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ttsPlayer, { SKIP_CHOICES } from '../utils/ttsPlayer';
 import { getNoteNav, onNoteNav, goToNote } from '../utils/noteAudio';
+import usePhoneLayout from '../utils/usePhoneLayout';
 
 // Big read-aloud controls, over the bottom of the screen whenever something
 // is being read (a note, a word, Play all), e.g. for a phone in a car mount:
@@ -10,6 +11,14 @@ import { getNoteNav, onNoteNav, goToNote } from '../utils/noteAudio';
 //   [  ⏮ Note  ]               [  Note ⏭  ]
 //   [  ⏮ 🔖    ]               [    🔖 ⏭  ]
 //      [■ Stop]   Skip [5s] 10s   🔁 Repeat   [⌄ Hide]
+//
+// On a phone it starts as a small bar, so it doesn't cover the note:
+//
+//   [ ▶ ]  Valuation Dashboard Meeting · Ready        [⌃]
+//
+// Tapping the bar (or ⌃) opens all the controls above; ⌄ there makes it the
+// bar again. It stays as you left it from note to note, and the next reading
+// after the controls have gone away starts as the bar.
 //
 // Also when a note is only ready to be read ("Ready", ▶ to start): opening
 // a note gets it ready, on phones always (utils/noteAudio.js).
@@ -44,6 +53,10 @@ export default function PlayerPanel() {
     const [state, setState] = useState(ttsPlayer.snapshot());
     const [noteNav, setNoteNav] = useState(getNoteNav);
     const [hidden, setHidden] = useState(readHidden);
+    const phone = usePhoneLayout();
+    // Phones: all the controls, rather than the small bar. Forgotten when the
+    // reading stops.
+    const [big, setBig] = useState(false);
     // Where it's been dragged to ({ left, top } on screen), or null: its
     // usual place. Forgotten when the reading stops.
     const [pos, setPos] = useState(null);
@@ -52,7 +65,7 @@ export default function PlayerPanel() {
 
     useEffect(() => ttsPlayer.subscribe(setState), []);
     useEffect(() => onNoteNav(setNoteNav), []);
-    useEffect(() => { if (state.status === 'idle') setPos(null); }, [state.status]);
+    useEffect(() => { if (state.status === 'idle') { setPos(null); setBig(false); } }, [state.status]);
 
     const active = state.status !== 'idle' && state.sourceId !== 'voice-preview' && state.sourceId !== 'quiz';
     if (!active) return null;
@@ -67,6 +80,35 @@ export default function PlayerPanel() {
                     aria-hidden="true"></i>
                 Controls
             </button>
+        );
+    }
+
+    const loading = state.status === 'loading';
+    const playing = state.status === 'playing';
+    const ended = state.status === 'ended';
+    const ready = state.status === 'ready';
+    const where = ended ? 'Finished' : ready ? 'Ready'
+        : state.notes > 1 ? `note ${state.note} of ${state.notes}`
+            : state.total > 1 ? `${state.index + 1} of ${state.total}` : '';
+
+    if (phone && !big) {
+        return (
+            <div className="player-bar" role="region" aria-label="Playback controls">
+                <button type="button" className="player-bar__play" disabled={loading}
+                    aria-label={ended ? 'Replay from the beginning' : playing ? 'Pause' : 'Play'}
+                    onClick={() => (ended ? ttsPlayer.replay() : ttsPlayer.toggle())}>
+                    <i className={`${loading ? 'spinner loading' : ended ? 'redo alternate' : playing ? 'pause' : 'play'} icon`}
+                        aria-hidden="true"></i>
+                </button>
+                <button type="button" className="player-bar__open" aria-label="Show all playback controls"
+                    aria-expanded="false" onClick={() => setBig(true)}>
+                    <span className="player-bar__text">
+                        <span className="player-bar__title">{state.title || 'Reading'}</span>
+                        {where && <span className="player-bar__where">{where}</span>}
+                    </span>
+                    <i className="angle up icon" aria-hidden="true"></i>
+                </button>
+            </div>
         );
     }
 
@@ -87,10 +129,6 @@ export default function PlayerPanel() {
     };
     const onDragEnd = () => { drag.current = null; };
 
-    const loading = state.status === 'loading';
-    const playing = state.status === 'playing';
-    const ended = state.status === 'ended';
-    const ready = state.status === 'ready';
     const step = state.skip;
     // Note buttons: within Play all, or the notebook's previous / next note.
     const manyNotes = state.notes > 1;
@@ -105,14 +143,12 @@ export default function PlayerPanel() {
                 onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
                 <span className="player-panel__grip" aria-hidden="true">⠿</span>
                 <span className="player-panel__title">{state.title || 'Reading'}</span>
-                {ended ? (
-                    <span className="player-panel__where">Finished</span>
-                ) : ready ? (
-                    <span className="player-panel__where">Ready</span>
-                ) : state.notes > 1 ? (
-                    <span className="player-panel__where">note {state.note} of {state.notes}</span>
-                ) : state.total > 1 && (
-                    <span className="player-panel__where">{state.index + 1} of {state.total}</span>
+                {where && <span className="player-panel__where">{where}</span>}
+                {phone && (
+                    <button type="button" className="player-panel__less" aria-label="Show fewer controls"
+                        onPointerDown={(e) => e.stopPropagation()} onClick={() => { setBig(false); setPos(null); }}>
+                        <i className="angle down icon" aria-hidden="true"></i>
+                    </button>
                 )}
             </div>
             {ended ? (

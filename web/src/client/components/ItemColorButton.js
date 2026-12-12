@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchItemColors, saveItemColors } from '../actions';
 import { ITEM_COLORS, colorOf } from '../utils/itemColors';
+import NoteChangeToast from './NoteChangeToast';
 
 // "● Color": give notes/words one of five pale colours, or none
 // (utils/itemColors.js). On a note's or word's toolbar (`items` = that one
 // item; the dot shows its colour) and in Select mode for the ticked items.
 // Saved straight away, the same in every notebook.
-export default function ItemColorButton({ items, label = 'Color', className = 'cb-btn cb-btn--ghost' }) {
+// `say`: a failure is said in a message too, for phones, where the button is
+// in a note's ⋯ sheet, closed by then (NoteMoreMenu.js).
+export default function ItemColorButton({ items, label = 'Color', className = 'cb-btn cb-btn--ghost', say = false }) {
     const dispatch = useDispatch();
     const colors = useSelector((state) => state.itemColors);
     const [open, setOpen] = useState(false);
@@ -19,7 +22,10 @@ export default function ItemColorButton({ items, label = 'Color', className = 'c
     const pick = (key) => {
         setOpen(false);
         setFailed(false);
-        dispatch(saveItemColors(items, key)).catch(() => setFailed(true));
+        dispatch(saveItemColors(items, key)).catch(() => {
+            setFailed(true);
+            if (say) setTimeout(() => setFailed(false), 4000);
+        });
     };
 
     return (
@@ -30,7 +36,9 @@ export default function ItemColorButton({ items, label = 'Color', className = 'c
                 <span className={`item-color__dot${current ? '' : ' item-color__dot--none'}`} aria-hidden="true"
                     style={current ? { background: current.ink } : undefined} />
                 {failed ? 'Couldn’t save' : label}
+                <i className="angle down icon card-tool__icon" aria-hidden="true"></i>
             </button>
+            {say && failed && <NoteChangeToast note={{ toast: { text: 'Couldn’t save the color. Check your connection.' } }} />}
             {open && (
                 <>
                     <div className="cb-menu__backdrop" onMouseDown={() => setOpen(false)} />

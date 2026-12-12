@@ -10,7 +10,7 @@ import { timeAgo } from '../utils/timeAgo';
 import AddToCardbook from './AddToCardbook';
 import ReadAloud from './ReadAloud';
 import RichTextEditor from './LazyRichTextEditor';
-import NoteZoomButton from './NoteZoomButton';
+import NoteZoomButton, { NoteZoomControls } from './NoteZoomButton';
 import { useNoteZoom } from '../utils/noteZoom';
 import ItemTags from './ItemTags';
 import NoteLinkLists from './NoteLinkLists';
@@ -35,9 +35,11 @@ import SelectionPlayButton from './SelectionPlayButton';
 import ItemColorButton from './ItemColorButton';
 import NoteHistoryButton from './NoteHistoryButton';
 import NotePropertiesButton from './NotePropertiesButton';
+import NoteMoreMenu from './NoteMoreMenu';
 import NoteWidthGrip from './NoteWidthGrip';
 import { colorOf } from '../utils/itemColors';
 import { keepPlace, useRestoredPlace } from '../utils/notePlace';
+import usePhoneLayout from '../utils/usePhoneLayout';
 
 // True when a note's HTML has no visible text (empty editor, whitespace only).
 function isEmptyHtml(html) {
@@ -55,6 +57,10 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
     const isAdmin = useSelector((state) => state.isAdmin);
     const dispatch = useDispatch();
     const [sharing, setSharing] = useState(false);
+    // Phones: one row of buttons, the rest in the ⋯ sheet (NoteMoreMenu.js),
+    // and Text size (from there) as a bar above the note.
+    const phone = usePhoneLayout();
+    const [sizing, setSizing] = useState(false);
     const [editingNote, setEditingNote] = useState(false);
     const [noteDraft, setNoteDraft] = useState('');
 
@@ -199,6 +205,7 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
     React.useEffect(() => {
         setConfirmingDelete(false);
         setEditingNote(false);
+        setSizing(false);
     }, [currentWord]);
 
     if (auth != "") {
@@ -247,13 +254,14 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
     const shareItemInfo = isCard
         ? { type: 'card', id: currentWord, title: cardReady ? currentCard.title : '' }
         : { type: 'word', id: currentWord, title: currentWord };
+    const shareDialog = <ShareDialog open={sharing} item={shareItemInfo} onClose={() => setSharing(false)} />;
     const shareControl = (
         <>
             <button className="card-tool" title="Share with someone" aria-label="Share with someone"
                 onClick={() => setSharing(true)}>
                 <i className="paper plane outline icon"></i>
             </button>
-            <ShareDialog open={sharing} item={shareItemInfo} onClose={() => setSharing(false)} />
+            {shareDialog}
         </>
     );
 
@@ -271,6 +279,7 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
                 load: () => dispatch(quizCardsForLinked(item)),
             })}>
             <i className="question circle outline icon"></i>
+            <span className="card-tool__name">Quiz this note and its links</span>
         </button>
     );
 
@@ -290,44 +299,106 @@ function SearchResult({ currentWord, currentWordType, currentCard, wordSearchRes
         if (!cardReady) {
             return <div className="search-result"><Spinner label="Loading note…" /></div>;
         }
+        // The note's actions. Each is made once here and placed below: all on
+        // the toolbar on a computer; on a phone one row of everyday buttons
+        // and the rest, with names, in the ⋯ sheet (NoteMoreMenu.js).
+        const item = { type: 'card', id: currentCard.card_id, title: currentCard.title };
+        const editButton = (
+            // Offline (iPhone app), edits are kept and sent later (offline/outbox.js).
+            <button className="card-tool" title="Edit note" aria-label="Edit note"
+                onClick={() => { keepPlace(currentCard.card_id, noteText()); openCardEditor({ mode: 'edit', card: currentCard }); }}>
+                <i className="edit icon"></i>
+            </button>
+        );
+        const readAloud = (
+            <ReadAloud getChunks={() => cardChunks(currentCard)} title={currentCard.title}
+                sourceId={noteSource(currentCard.card_id)} />
+        );
+        const bookmark = <BookmarkButton item={item} />;
+        // Earlier versions, 30 days (NoteHistory.js).
+        const noteHistory = <NoteHistoryButton card={currentCard} disabled={noConnection} disabledTitle="Needs a connection" />;
+        const copy = (
+            <CopyNoteButton title={currentCard.title} say={phone}
+                getShown={() => cardRef.current && cardRef.current.querySelector('.note-zoom-text')} />
+        );
+        const download = <NoteDownloadButton notebook={currentWordbook} item={item} />;
+        const deleteButton = (
+            <button className="card-tool card-tool--danger" title={noConnection ? 'Needs a connection' : 'Delete note'}
+                aria-label="Delete note" disabled={noConnection}
+                onClick={() => setConfirmingDelete(true)}>
+                <i className="trash alternate outline icon"></i>
+                <span className="card-tool__name">Delete note</span>
+            </button>
+        );
+        const phoneActions = (
+            <div className="card-header-actions note-bar">
+                {editButton}
+                {readAloud}
+                {bookmark}
+                <NoteMoreMenu title={currentCard.title}>
+                    {copy}
+                    <button type="button" className="card-tool" onClick={() => setSharing(true)}>
+                        <i className="paper plane outline icon" aria-hidden="true"></i>
+                        <span className="card-tool__name">Share with someone</span>
+                    </button>
+                    <button type="button" className="card-tool" onClick={() => setShouldDisplayPopup(true)}>
+                        <i className="bookmark outline icon" aria-hidden="true"></i>
+                        <span className="card-tool__name">Add to notebook</span>
+                    </button>
+                    {quizControl(item)}
+                    <button type="button" className="card-tool" onClick={() => setSizing(true)}>
+                        <i className="text height icon" aria-hidden="true"></i>
+                        <span className="card-tool__name">Text size</span>
+                        <span className="note-more__value">{Math.round(noteZoom * 100)}%</span>
+                    </button>
+                    <ItemColorButton items={[{ type: 'card', id: currentCard.card_id }]} className="card-tool" say />
+                    <SpanishMarkupButton card={currentCard} />
+                    <AudioPausesButton card={currentCard} />
+                    <span data-stay>{download}</span>
+                    {noteHistory}
+                    <div className="note-more__sep" role="separator"></div>
+                    {deleteButton}
+                </NoteMoreMenu>
+                {shouldDisplayPopup && <AddToCardbook align="left" onClose={() => setShouldDisplayPopup(false)} />}
+                {shareDialog}
+            </div>
+        );
+        const computerActions = (
+            // A toolbar up here, so it stays visible no matter how long the note is.
+            <div className="card-header-actions">
+                {editButton}
+                {noteHistory}
+                {deleteButton}
+                {readAloud}
+                {copy}
+                {bookmark}
+                {quizControl(item)}
+                <NoteZoomButton level={noteZoom} onChange={setNoteZoom} />
+                {download}
+                {addToWordbookControl}
+                {shareControl}
+                <ItemColorButton items={[{ type: 'card', id: currentCard.card_id }]} label={null} className="card-tool" />
+                <SpanishMarkupButton card={currentCard} />
+                <AudioPausesButton card={currentCard} />
+                <NotePropertiesButton card={currentCard} disabled={noConnection} disabledTitle="Needs a connection" />
+            </div>
+        );
         return (
             <div className="search-result search-result--card">
                 <div className="current-word-container">
                     <div className="card-heading">
                         <h2>{currentCard.title}</h2>
                     </div>
-                    <div className="card-header-actions">
-                        {/* Edit / Delete live up here (as a toolbar) so they stay
-                            visible no matter how long the card is. */}
-                        {/* Offline (iPhone app), edits are kept and sent later (offline/outbox.js). */}
-                        <button className="card-tool" title="Edit note" aria-label="Edit note"
-                            onClick={() => { keepPlace(currentCard.card_id, noteText()); openCardEditor({ mode: 'edit', card: currentCard }); }}>
-                            <i className="edit icon"></i>
-                        </button>
-                        {/* Earlier versions, 30 days (NoteHistory.js). */}
-                        <NoteHistoryButton card={currentCard} disabled={noConnection} disabledTitle="Needs a connection" />
-                        <button className="card-tool card-tool--danger" title={noConnection ? 'Needs a connection' : 'Delete note'}
-                            aria-label="Delete note" disabled={noConnection}
-                            onClick={() => setConfirmingDelete(true)}>
-                            <i className="trash alternate outline icon"></i>
-                        </button>
-                        <ReadAloud getChunks={() => cardChunks(currentCard)} title={currentCard.title}
-                            sourceId={noteSource(currentCard.card_id)} />
-                        <CopyNoteButton title={currentCard.title}
-                            getShown={() => cardRef.current && cardRef.current.querySelector('.note-zoom-text')} />
-                        <BookmarkButton item={{ type: 'card', id: currentCard.card_id, title: currentCard.title }} />
-                        {quizControl({ type: 'card', id: currentCard.card_id, title: currentCard.title })}
-                        <NoteZoomButton level={noteZoom} onChange={setNoteZoom} />
-                        <NoteDownloadButton notebook={currentWordbook}
-                            item={{ type: 'card', id: currentCard.card_id, title: currentCard.title }} />
-                        {addToWordbookControl}
-                        {shareControl}
-                        <ItemColorButton items={[{ type: 'card', id: currentCard.card_id }]} label={null} className="card-tool" />
-                        <SpanishMarkupButton card={currentCard} />
-                        <AudioPausesButton card={currentCard} />
-                        <NotePropertiesButton card={currentCard} disabled={noConnection} disabledTitle="Needs a connection" />
-                    </div>
+                    {phone ? phoneActions : computerActions}
                 </div>
+
+                {/* Text size on a phone (⋯ → Text size): stays while you try sizes. */}
+                {phone && sizing && (
+                    <div className="note-size" role="group" aria-label="Text size">
+                        <NoteZoomControls level={noteZoom} onChange={setNoteZoom} />
+                        <button type="button" className="note-size__done" onClick={() => setSizing(false)}>Done</button>
+                    </div>
+                )}
 
                 {/* Tags, then the notes this one links to (🔗 Add link). */}
                 <div className="item-meta">

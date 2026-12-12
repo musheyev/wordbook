@@ -29,6 +29,7 @@ export function NoteDownloadButton({ notebook, item }) {
             <button type="button" className="card-tool card-tool--on" disabled title="Downloaded with the notebook"
                 aria-label="Downloaded with the notebook">
                 <i className="arrow alternate circle down icon"></i>
+                <span className="card-tool__name">Downloaded with the notebook</span>
             </button>
         );
     }
@@ -36,6 +37,7 @@ export function NoteDownloadButton({ notebook, item }) {
         return (
             <button type="button" className="card-tool" disabled title="Downloading…" aria-label="Downloading">
                 <i className="spinner loading icon"></i>
+                <span className="card-tool__name">Downloading…</span>
             </button>
         );
     }
@@ -43,12 +45,14 @@ export function NoteDownloadButton({ notebook, item }) {
         <button type="button" className="card-tool card-tool--on" title="Downloaded — tap to remove this device’s copy"
             aria-label="Remove download" onClick={() => removeItemDownloads([item])}>
             <i className="arrow alternate circle down icon"></i>
+            <span className="card-tool__name">Remove download</span>
         </button>
     ) : (
         <button type="button" className="card-tool" disabled={!offline.online}
             title={offline.online ? 'Download to this device' : 'Needs a connection'}
             aria-label="Download" onClick={() => downloadItems([item])}>
             <i className="arrow alternate circle down outline icon"></i>
+            <span className="card-tool__name">Download to this device</span>
         </button>
     );
 }
