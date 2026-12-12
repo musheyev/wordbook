@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import NoteChangeToast from './NoteChangeToast';
 
 // "Copy" on a note's toolbar (SearchResult.js), for everyone: puts the note
 // on the clipboard as it looks on screen — its title, then its text with
@@ -79,8 +80,10 @@ export function copyShown(title, shown) {
  * @param {object} props
  * @param {string} props.title the note's title (copied first, as a heading)
  * @param {() => Element|null} props.getShown the note's displayed text, read at click time
+ * @param {boolean} [props.say] say "Copied" in a message too: on phones the
+ *   button is in the ⋯ sheet, which closes, so its ✓ isn't seen
  */
-export default function CopyNoteButton({ title, getShown }) {
+export default function CopyNoteButton({ title, getShown, say = false }) {
     const [state, setState] = useState('idle'); // idle | done | failed
     const timer = useRef(null);
     useEffect(() => () => clearTimeout(timer.current), []);
@@ -95,11 +98,15 @@ export default function CopyNoteButton({ title, getShown }) {
 
     const label = { idle: 'Copy', done: 'Copied', failed: 'Couldn’t copy' }[state];
     return (
+        <>
         <button type="button" className={`card-tool copy-note${state !== 'idle' ? ` copy-note--${state}` : ''}`}
             title={state === 'idle' ? 'Copy this note, as it looks, to paste into Docs, Word, Mail…' : label}
             aria-label={label} onClick={onClick}>
             <i className={`${state === 'done' ? 'check' : state === 'failed' ? 'exclamation' : 'copy outline'} icon`}
                 aria-hidden="true"></i>
+            <span className="card-tool__name">Copy</span>
         </button>
+        {say && state !== 'idle' && <NoteChangeToast note={{ toast: { text: `${label}.` } }} />}
+        </>
     );
 }

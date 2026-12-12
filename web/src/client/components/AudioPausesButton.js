@@ -9,6 +9,7 @@ import { requestSmartPauses } from '../actions';
 import useNoteChange from '../utils/useNoteChange';
 import { placeMenu, visibleSpace } from '../utils/menuPlace';
 import { isPhoneLayout } from '../utils/phoneLayout';
+import usePhoneLayout from '../utils/usePhoneLayout';
 import NoteChangeToast from './NoteChangeToast';
 
 // On a computer: the menu's width, and the least the grouped layout needs
@@ -46,6 +47,7 @@ export default function AudioPausesButton({ card }) {
     const dispatch = useDispatch();
     const [open, setOpen] = useState(false);
     const note = useNoteChange(card);
+    const phone = usePhoneLayout(); // there it's a row in the ⋯ sheet (NoteMoreMenu.js)
     const anchor = useRef(null);
     const [place, setPlace] = useState(null); // { width, left }, or null on phones (styles.css places it)
 
@@ -159,6 +161,7 @@ export default function AudioPausesButton({ card }) {
                 aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
                 title="Change this note's read-aloud pauses all at once">
                 {note.busy ? <i className="spinner loading icon" aria-hidden="true"></i> : null}
+                <i className="pause circle outline icon card-tool__icon" aria-hidden="true"></i>
                 Audio pauses <i className="angle down icon" aria-hidden="true"></i>
             </button>
             {open && (
@@ -170,7 +173,7 @@ export default function AudioPausesButton({ card }) {
                     </div>
                 </>
             )}
-            <NoteChangeToast note={note} />
+            <NoteChangeToast note={note} working={phone ? 'Working on the pauses…' : ''} />
         </span>
     );
 }

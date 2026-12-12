@@ -1592,6 +1592,8 @@ body:has(.quiz-back) .link-back { bottom: 80px; }
   cursor: pointer;
 }
 .card-tool i.icon { margin: 0; }
+/* A button's name and extra icon: only where buttons are rows (.note-more). */
+.card-tool__name, i.icon.card-tool__icon { display: none; }
 .card-tool:hover { background: var(--cb-accent-weak); border-color: var(--cb-accent); }
 
 /* Read aloud: play/pause + stop + voice picker. */
@@ -2571,8 +2573,10 @@ body:has(.quiz-back) .link-back { bottom: 80px; }
 
 /* Mobile: the picker becomes a bottom sheet. */
 @media (max-width: 768px), (max-height: 500px) {
-  .a2c__backdrop { background: rgba(15, 20, 35, 0.38); }
+  /* Above the read-aloud player (260), like the other sheets. */
+  .a2c__backdrop { background: rgba(15, 20, 35, 0.38); z-index: 300; }
   .a2c__panel {
+    z-index: 301;
     position: fixed;
     left: 0; right: 0; bottom: 0; top: auto;
     width: auto; max-width: none;
@@ -3277,6 +3281,7 @@ ul.cb-grid { list-style: none; padding: 0; }
 }
 
 .cb-book {
+  position: relative;
   background: var(--cb-surface-2);
   border: 1px solid var(--cb-border);
   border-radius: var(--cb-radius);
@@ -3288,12 +3293,21 @@ ul.cb-grid { list-style: none; padding: 0; }
 .cb-book__info { flex: 1; min-width: 0; }
 .cb-book__title { font-size: 1.05rem; font-weight: 600; color: var(--cb-accent); text-decoration: none; }
 .cb-book__title:hover { text-decoration: underline; }
+/* The whole card opens the notebook: the name's link is stretched over it
+   (its ::after covers the card). The grip, the ⋮ menu and an opened panel are
+   positioned, so they sit above the link and keep working. No z-index on the
+   menu: its open list must stay above the cards after it. */
+.cb-book__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cb-book__title:focus-visible { outline: none; }
+.cb-book__title:focus-visible::after { outline: 2px solid var(--cb-accent); outline-offset: -1px; border-radius: var(--cb-radius); }
+.cb-book .wb-panel { position: relative; }
 /* The preview shortens with "…"; the "· 2d ago" after it always shows. */
 .cb-book__preview { display: flex; margin-top: 4px; font-size: 0.85rem; color: var(--cb-ink-2); }
 .cb-book__preview-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cb-book__updated { flex-shrink: 0; white-space: pre; color: var(--cb-ink-3); }
 /* "My order" grip; see .nb-row__grip for why touch-action and user-select. */
 .cb-book__grip {
+  position: relative; z-index: 1;
   flex-shrink: 0; align-self: center; width: 28px; height: 36px; margin-left: -8px; padding: 0;
   border: none; background: none; color: var(--cb-ink-3);
   display: flex; align-items: center; justify-content: center;
@@ -4088,6 +4102,81 @@ ul.word-chips { list-style: none; margin: 0; padding: 0; }
   .player-panel__play .icon { font-size: 2.2rem; }
   .player-pill { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
+/* Phones: the player as a small bar until it's opened (PlayerPanel). */
+.player-bar {
+  position: fixed; z-index: 260; left: 8px; right: 8px; height: 56px; padding: 0 6px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 4px;
+  background: #1f2430; color: #fff; border-radius: 14px; box-shadow: 0 8px 24px rgba(15, 20, 35, 0.3);
+}
+.player-bar button { border: none; color: #fff; font-family: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.player-bar .icon { margin: 0; height: auto; }
+.player-bar__play { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #2563eb; font-size: 1.15rem; }
+.player-bar__play:active:not(:disabled) { background: #1d4ed8; }
+.player-bar__open {
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 0 8px; background: none; text-align: left; font-size: 1.15rem;
+}
+.player-bar__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.player-bar__title { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-bar__where { font-size: 0.8rem; color: #c9d1e1; }
+.player-panel__less {
+  flex: none; align-self: center; width: 44px; height: 44px; margin: -12px -8px -12px 0; border: none; background: none;
+  color: #fff; font-size: 1.3rem; cursor: pointer; touch-action: manipulation;
+}
+.player-panel__less .icon { margin: 0; height: auto; }
+/* What else sits at the bottom of a phone's screen goes above the bar, and
+   the end of a note can be scrolled clear of it. */
+@media (max-width: 768px), (max-height: 500px) {
+  body:has(.player-bar) .undo-toast { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.player-bar) .link-back,
+  body:has(.player-bar) .quiz-back { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.player-bar):has(.quiz-back) .link-back { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.player-bar) .search-result--card .card-content--scroll,
+  body:has(.player-bar) .search-result:not(.search-result--card) { padding-bottom: 76px; }
+}
+
+/* An open note on a phone (SearchResult): one row of everyday buttons, big
+   enough for a thumb, and the rest in the ⋯ sheet (NoteMoreMenu). */
+.note-bar { flex-wrap: nowrap; }
+.note-bar .card-tool { width: 44px; height: 44px; flex: none; }
+.note-bar .note-more__btn { margin-left: auto; }
+.note-more { display: none; }
+.note-more--open { display: flex; }
+.note-more__sheet { display: flex; flex-direction: column; max-height: 85vh; max-height: 85dvh; outline: none; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.note-more__sheet .cb-sheet__head { flex: none; margin-bottom: 4px; }
+.note-more__close { flex: none; width: 44px; height: 44px; margin: -8px -8px -8px 0; border: none; background: none; color: var(--cb-ink-2); font-size: 1.05rem; cursor: pointer; }
+.note-more__close i.icon { margin: 0; }
+.note-more__rows { overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; }
+.note-more__rows > span { display: block; }
+.note-more__rows .card-tool,
+.note-more__rows .es-markup__btn {
+  display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; height: auto; min-height: 46px;
+  padding: 0 10px; border: none; border-radius: var(--cb-radius-sm); background: none;
+  color: var(--cb-ink); font-family: inherit; font-size: 1rem; font-weight: 400; text-align: left;
+}
+.note-more__rows .card-tool:active,
+.note-more__rows .es-markup__btn:active { background: var(--cb-accent-weak); }
+.note-more__rows .card-tool > i.icon,
+.note-more__rows .es-markup__btn > i.icon.card-tool__icon { display: inline-block; flex: none; width: 22px; margin: 0; text-align: center; font-size: 1.1rem; color: var(--cb-ink-2); }
+.note-more__rows .card-tool__name { display: inline; }
+.note-more__rows .es-markup__btn > i.angle.icon,
+.note-more__rows .item-color__btn > i.angle.icon { width: auto; margin: 0 0 0 auto; color: var(--cb-ink-2); font-size: 1rem; }
+.note-more__rows .card-tool.item-color__btn .item-color__dot { flex: none; width: 16px; height: 16px; margin: 0 3px; }
+.note-more__value { margin-left: auto; color: var(--cb-ink-2); font-size: 0.9rem; }
+.note-more__sep { height: 1px; margin: 6px 10px; background: var(--cb-border); }
+.note-more__rows .card-tool--danger, .note-more__rows .card-tool--danger > i.icon { color: var(--cb-danger); }
+/* A row's own list unfolds under it instead of popping up. */
+.note-more__rows .item-color, .note-more__rows .es-markup { position: static; display: block; }
+.note-more__rows .cb-menu__backdrop { display: none; }
+.note-more__rows .cb-menu__list {
+  position: static; min-width: 0; width: auto; max-width: none; margin: 0 10px 8px; box-shadow: none; background: var(--cb-surface);
+}
+.note-more__rows .cb-menu__list > button { min-height: 44px; }
+/* Text size, from the sheet: a bar above the note while trying sizes. */
+.note-size { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 6px 8px; border: 1px solid var(--cb-border); border-radius: var(--cb-radius-sm); background: var(--cb-surface); }
+.note-size__done { height: 44px; padding: 0 10px; border: none; background: none; color: var(--cb-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.note-size .note-zoom__step, .note-size .note-zoom__reset { min-width: 44px; height: 44px; }
 
 /* "▶ Play" for text selected in a note (SelectionPlayButton): under the selection with a mouse. */
 .sel-play {

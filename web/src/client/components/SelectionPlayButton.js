@@ -55,9 +55,9 @@ function placement(r, root) {
         const left = outside + SIDE_WIDTH + 8 <= window.innerWidth ? outside : right - SIDE_WIDTH - 6;
         return { className: ' sel-play--side', style: { top, left } };
     }
-    // The open player panel (PlayerPanel.js), if it's on screen: Play sits
+    // The player panel or its small bar (PlayerPanel.js), if on screen: Play sits
     // just above it rather than behind it.
-    const panel = document.querySelector('.player-panel');
+    const panel = document.querySelector('.player-panel, .player-bar');
     const panelTop = panel ? panel.getBoundingClientRect().top : null;
     if (panelTop !== null && panelTop > 0) {
         if (r.bottom < panelTop - HEIGHT - 24) {

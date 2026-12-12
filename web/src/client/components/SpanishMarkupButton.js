@@ -24,6 +24,7 @@ export default function SpanishMarkupButton({ card }) {
                 aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
                 title="Find the Spanish in this note and mark it to be read in Spanish">
                 {note.busy ? <i className="spinner loading icon" aria-hidden="true"></i> : null}
+                <i className="language icon card-tool__icon" aria-hidden="true"></i>
                 Markup Spanish <i className="angle down icon" aria-hidden="true"></i>
             </button>
             {open && (
