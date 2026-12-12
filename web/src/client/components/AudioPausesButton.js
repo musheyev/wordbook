@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { TTS_PAUSES } from '../utils/tts';
 import {
@@ -7,7 +7,14 @@ import {
 import { noteSentences, addSmartPauses, removeSmartPauses, countSmartPauses } from '../utils/smartPauses';
 import { requestSmartPauses } from '../actions';
 import useNoteChange from '../utils/useNoteChange';
+import { placeMenu, visibleSpace } from '../utils/menuPlace';
+import { isPhoneLayout } from '../utils/phoneLayout';
 import NoteChangeToast from './NoteChangeToast';
+
+// On a computer: the menu's width, and the least the grouped layout needs
+// for each row to stay on one line.
+const FULL_WIDTH = 580;
+const GROUPED_FROM = 440;
 
 // "Audio pauses" on a note's toolbar (admins, next to Markup Spanish):
 // change the note's read-aloud pauses all at once, without opening the
@@ -25,6 +32,11 @@ import NoteChangeToast from './NoteChangeToast';
 //   Remove pauses between foreign language lines
 //   Remove all pauses
 //
+// That's the list on phones and in a narrow window. On a computer with room
+// (design/audio-pauses-menu) the same actions are grouped under Add, Change
+// and Remove, with the three removes side by side; where the menu goes is
+// worked out when it opens (utils/menuPlace.js).
+//
 // Foreign = not English: Hebrew, and text marked as Spanish, French, Italian
 // or German (see utils/pauseMarkup.js).
 //
@@ -34,6 +46,19 @@ export default function AudioPausesButton({ card }) {
     const dispatch = useDispatch();
     const [open, setOpen] = useState(false);
     const note = useNoteChange(card);
+    const anchor = useRef(null);
+    const [place, setPlace] = useState(null); // { width, left }, or null on phones (styles.css places it)
+
+    // Measured before the menu is painted, so it never jumps; again if the
+    // window changes size while it's open.
+    useLayoutEffect(() => {
+        if (!open) return undefined;
+        const measure = () => setPlace(isPhoneLayout() ? null
+            : placeMenu(anchor.current.getBoundingClientRect(), visibleSpace(anchor.current), FULL_WIDTH));
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [open]);
 
     if (!isAdmin) return null;
 
@@ -57,8 +82,79 @@ export default function AudioPausesButton({ card }) {
         </span>
     );
 
+    // The actions, the same in both layouts.
+    const onSmart = () => run(addSmart, smartDone, 'No new pauses needed here.');
+    const onSetAll = (s) => run((h) => setAllPauses(h, s),
+        (n) => `Set ${pauses(n)} to ${s}s.`,
+        total ? `All pauses are already ${s}s.` : 'This note has no pauses.');
+    const onForeign = (s) => run((h) => addForeignPauses(h, s),
+        (n) => `Added ${pauses(n)} of ${s}s to foreign language lines.`,
+        'Foreign language lines already have their pauses.');
+    const onLines = (s) => run((h) => addLinePauses(h, s),
+        (n) => `Added ${pauses(n)} of ${s}s at the end of lines.`,
+        'Every line already ends with a pause.');
+    const onRemoveSmart = () => run(removeSmartPauses, (n) => `Removed ${pauses(n)} added by AI.`, 'No smart pauses here.');
+    const onRemoveForeign = () => run(removeForeignPauses, (n) => `Removed ${pauses(n)} from foreign language lines.`,
+        'No pauses on foreign language lines.');
+    const onRemoveAll = () => run(removeAllPauses, (n) => `Removed ${pauses(n)}.`, 'This note has no pauses.');
+
+    const row = (label, hint, control, extra = '') => (
+        <div className={`pause-menu__row ${extra}`}>
+            <span className="pause-menu__label">
+                <span>{label}</span>
+                {hint && <span className="pause-menu__hint">{hint}</span>}
+            </span>
+            {control}
+        </div>
+    );
+    const smartRow = (hint) => row(<>Smart pauses <span className="pause-menu__ai">AI</span></>, hint,
+        <button type="button" className="pause-menu__add" onClick={onSmart}>Add</button>, 'pause-menu__row--smart');
+
+    const list = () => (
+        <>
+            {smartRow('AI finds the moments worth a pause — a key fact, a rule, a question, before a new topic — and adds 1–2 s there')}
+            {row('Set all pauses', total ? `${pauses(total)} now` : 'none yet', lengths(onSetAll))}
+            {row('Add between foreign language lines',
+                'after a line not in English, before the next — and around “—” after foreign words', lengths(onForeign))}
+            {row('Add at the end of every line', 'any language, English too', lengths(onLines))}
+            <div className="pause-menu__sep" role="separator" />
+            {smart > 0 && <button type="button" role="menuitem" onClick={onRemoveSmart}>Remove smart pauses ({smart})</button>}
+            <button type="button" role="menuitem" onClick={onRemoveForeign}>Remove pauses between foreign language lines</button>
+            <button type="button" role="menuitem" className="cb-menu__danger" onClick={onRemoveAll}>Remove all pauses</button>
+        </>
+    );
+
+    const grouped = () => (
+        <>
+            {smartRow('After a key fact, a rule or a question, and before a new topic: 1–2 s')}
+            <div role="group" aria-label="Add">
+                <div className="pause-menu__group">Add</div>
+                {row('Between foreign language lines', 'After a line not in English, and around “—”', lengths(onForeign))}
+                {row('At the end of every line', 'Any language, English too', lengths(onLines))}
+            </div>
+            <div className="pause-menu__sep" role="separator" />
+            <div role="group" aria-label="Change">
+                <div className="pause-menu__group">Change</div>
+                {row(total ? `Set ${total > 1 ? 'all ' : ''}${pauses(total)} to` : 'Set all pauses to',
+                    total ? null : 'None yet', lengths(onSetAll))}
+            </div>
+            <div className="pause-menu__sep" role="separator" />
+            <div role="group" aria-label="Remove">
+                <div className="pause-menu__group">Remove</div>
+                <div className="pause-menu__removes">
+                    {smart > 0 && <button type="button" role="menuitem" onClick={onRemoveSmart}>Smart pauses ({smart})</button>}
+                    <button type="button" role="menuitem" onClick={onRemoveForeign}>Between foreign language lines</button>
+                    <button type="button" role="menuitem" className="pause-menu__remove-all" onClick={onRemoveAll}>
+                        All pauses{total ? ` (${total})` : ''}
+                    </button>
+                </div>
+            </div>
+        </>
+    );
+    const isGrouped = !!place && place.width >= GROUPED_FROM;
+
     return (
-        <span className="es-markup">
+        <span className="es-markup" ref={anchor}>
             <button type="button" className="cb-btn cb-btn--ghost es-markup__btn" disabled={note.busy}
                 aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
                 title="Change this note's read-aloud pauses all at once">
@@ -68,61 +164,9 @@ export default function AudioPausesButton({ card }) {
             {open && (
                 <>
                     <div className="cb-menu__backdrop" onMouseDown={() => setOpen(false)} />
-                    <div className="cb-menu__list pause-menu" role="menu">
-                        <div className="pause-menu__row pause-menu__row--smart">
-                            <span className="pause-menu__label">
-                                <span>Smart pauses <span className="pause-menu__ai">AI</span></span>
-                                <span className="pause-menu__hint">AI finds the moments worth a pause — a key fact, a rule, a question, before a list — and adds 1–2 s there</span>
-                            </span>
-                            <button type="button" className="pause-menu__add"
-                                onClick={() => run(addSmart, smartDone, 'No new pauses needed here.')}>
-                                Add
-                            </button>
-                        </div>
-                        <div className="pause-menu__row">
-                            <span className="pause-menu__label">
-                                Set all pauses
-                                <span className="pause-menu__hint">{total ? `${pauses(total)} now` : 'none yet'}</span>
-                            </span>
-                            {lengths((s) => run((h) => setAllPauses(h, s),
-                                (n) => `Set ${pauses(n)} to ${s}s.`,
-                                total ? `All pauses are already ${s}s.` : 'This note has no pauses.'))}
-                        </div>
-                        <div className="pause-menu__row">
-                            <span className="pause-menu__label">
-                                Add between foreign language lines
-                                <span className="pause-menu__hint">after a line not in English, before the next — and around “—” after foreign words</span>
-                            </span>
-                            {lengths((s) => run((h) => addForeignPauses(h, s),
-                                (n) => `Added ${pauses(n)} of ${s}s to foreign language lines.`,
-                                'Foreign language lines already have their pauses.'))}
-                        </div>
-                        <div className="pause-menu__row">
-                            <span className="pause-menu__label">
-                                Add at the end of every line
-                                <span className="pause-menu__hint">any language, English too</span>
-                            </span>
-                            {lengths((s) => run((h) => addLinePauses(h, s),
-                                (n) => `Added ${pauses(n)} of ${s}s at the end of lines.`,
-                                'Every line already ends with a pause.'))}
-                        </div>
-                        <div className="pause-menu__sep" role="separator" />
-                        {smart > 0 && (
-                            <button type="button" role="menuitem"
-                                onClick={() => run(removeSmartPauses, (n) => `Removed ${pauses(n)} added by AI.`,
-                                    'No smart pauses here.')}>
-                                Remove smart pauses ({smart})
-                            </button>
-                        )}
-                        <button type="button" role="menuitem"
-                            onClick={() => run(removeForeignPauses, (n) => `Removed ${pauses(n)} from foreign language lines.`,
-                                'No pauses on foreign language lines.')}>
-                            Remove pauses between foreign language lines
-                        </button>
-                        <button type="button" role="menuitem" className="cb-menu__danger"
-                            onClick={() => run(removeAllPauses, (n) => `Removed ${pauses(n)}.`, 'This note has no pauses.')}>
-                            Remove all pauses
-                        </button>
+                    <div className={`cb-menu__list pause-menu${isGrouped ? ' pause-menu--grouped' : ''}`} role="menu"
+                        style={place ? { width: place.width, minWidth: 0, left: place.left, right: 'auto' } : undefined}>
+                        {isGrouped ? grouped() : list()}
                     </div>
                 </>
             )}
