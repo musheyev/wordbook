@@ -734,6 +734,19 @@ nav-button-as-link {
   color: var(--cb-accent); font-size: 0.82rem; font-weight: 600; cursor: pointer;
 }
 .cb-menu__list .pause-menu__add:hover { background: var(--cb-accent-weak); }
+/* On a computer with room: grouped under Add, Change and Remove. Its width
+   and place are set when it opens (utils/menuPlace.js). */
+.pause-menu--grouped .pause-menu__row { gap: 20px; }
+.pause-menu--grouped .pause-menu__hint { color: var(--cb-ink-2); }
+.pause-menu__group {
+  padding: 8px 10px 2px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--cb-ink-2);
+}
+.pause-menu__removes { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 10px 8px; }
+.pause-menu--grouped .pause-menu__removes button { padding: 6px 11px; border: 1px solid var(--cb-border-strong); font-size: 0.85rem; }
+.pause-menu--grouped .pause-menu__removes button:hover { border-color: var(--cb-accent); color: var(--cb-accent); background: var(--cb-accent-weak); }
+.pause-menu--grouped .pause-menu__removes .pause-menu__remove-all { color: var(--cb-danger); border-color: color-mix(in srgb, var(--cb-danger) 35%, #fff); }
+.pause-menu--grouped .pause-menu__removes .pause-menu__remove-all:hover { color: var(--cb-danger); border-color: var(--cb-danger); background: color-mix(in srgb, var(--cb-danger) 6%, #fff); }
 /* Phones: these toolbar buttons can land anywhere in the wrapped row, and a
    menu pinned to the button's right edge ran off the left of the screen. So
    anchor the menu to the toolbar ROW instead (.card-header-actions is
