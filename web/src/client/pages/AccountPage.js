@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { connect } from 'react-redux';
 import {
     fetchWordbooks, fetchWordbookPreviews,
@@ -13,6 +14,9 @@ import LoadError from '../components/LoadError';
 import DeviceDownloads from '../components/DeviceDownloads';
 import DeleteAccount from '../components/DeleteAccount';
 import TeacherAccountRow from '../components/TeacherAccountRow';
+import SearchAllResults from '../components/SearchAllResults';
+import useScrollRestore from '../utils/useScrollRestore';
+import { previousPlace, samePlaceKey } from '../utils/historySteps';
 
 // My Notebooks, and My Wordbooks (`kind="wordbook"`, /wordbooks): the same
 // page, each listing only its own kind (state.wordbookKinds; see api
@@ -21,8 +25,17 @@ import TeacherAccountRow from '../components/TeacherAccountRow';
 // Account section are on My Notebooks only. (The Inbox is in the side panel
 // and the phone's tab bar, so this page doesn't repeat it.)
 //
-// Above the list: a search box (filters by name as you type)
-// and the sort button, which opens a sheet with three choices:
+// Above the list: a search box, "Search all notes", and the sort button.
+//
+// Search: typing shows results from every notebook in place of the list
+// (SearchAllResults): matching notebook names at once, then notes and words
+// from the server. What's typed is in the address (/account?q=bond): the
+// first letter is a new step in history and the rest just update it, so
+// Back from a note returns to the same results, at the same place, and
+// Back from the results closes the search. Cancel does what Back would.
+// While searching, the title row and Sort are hidden on phones, for room.
+//
+// Sort: the button, which opens a sheet with three choices:
 //   az       A–Z
 //   updated  Recently updated: a note added or edited most recently first;
 //            each card shows how long ago
@@ -87,7 +100,30 @@ function AccountPage({
     fetchWordbooks, fetchWordbookPreviews,
     fetchWordbookUpdated, fetchNotebookSort, saveNotebookSort, reorderWordbooks,
 }) {
-    const [query, setQuery] = useState('');
+    const location = useLocation();
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const urlQuery = searchParams.get('q') || '';
+    // What's in the box; the address follows it (and Back/Forward set it).
+    const [query, setQueryState] = useState(urlQuery);
+    useEffect(() => { setQueryState(urlQuery); }, [urlQuery]);
+    const inputRef = useRef(null);
+    const setQuery = (value) => {
+        setQueryState(value);
+        if (value && !urlQuery) setSearchParams({ q: value });
+        else if (value) setSearchParams({ q: value }, { replace: true });
+        else setSearchParams({}, { replace: true });
+    };
+    // Cancel / ×: back to the list. When the step before this one is the
+    // list itself (the usual case), that's a step back, like Back.
+    const closeSearch = (focus) => {
+        setQueryState('');
+        const prev = previousPlace();
+        if (prev !== null && samePlaceKey(prev) === samePlaceKey(location.pathname)) navigate(-1);
+        else navigate(location.pathname, { replace: true });
+        if (focus && inputRef.current) inputRef.current.focus();
+    };
+    const [resultsStatus, setResultsStatus] = useState('idle');
     const [sortOpen, setSortOpen] = useState(false);
     // The list in the store may be empty only because it hasn't arrived yet;
     // until it has, show a spinner rather than "No notebooks yet". A list
@@ -138,10 +174,13 @@ function AccountPage({
     const sortInfo = SORTS.find((s) => s.key === sort) || SORTS[0];
 
     const q = query.trim().toLowerCase();
+    const searching = q !== '';
     const shown = hasBooks && sort
         ? sortNotebooks(names, sort, wordbookUpdated || {}).filter((name) => !q || name.toLowerCase().includes(q))
         : [];
     const draggable = sort === 'custom' && !q;
+    // Back to this page puts it where you left it: the list, or the results.
+    useScrollRestore(searching ? resultsStatus === 'done' : !!(ready && sort));
 
     const card = (name, handleProps) => (
         <WordbookItemConfig key={name} name={name} handleProps={handleProps}
@@ -156,7 +195,7 @@ function AccountPage({
     };
 
     return (
-        <div className="cb-account">
+        <div className={`cb-account${searching ? ' is-searching' : ''}`}>
             {/* + New (top right) opens a small window to name the notebook. */}
             <div className="cb-account__head">
                 <h1 className="cb-page-title">{text.title}</h1>
@@ -169,25 +208,36 @@ function AccountPage({
                 <div className="nb-tools">
                     <div className="nb-tools__search">
                         <i className="search icon" aria-hidden="true"></i>
-                        <input type="search" placeholder={`Search ${text.many}`} aria-label={`Search ${text.many}`}
-                            value={query} onChange={(e) => setQuery(e.target.value)} />
+                        <input ref={inputRef} type="search" placeholder={isNotebooks ? 'Search all notes' : 'Search all words and notes'}
+                            aria-label={isNotebooks ? 'Search all notes' : 'Search all words and notes'}
+                            value={query} onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); closeSearch(false); } }} />
                         {query && (
                             <button type="button" className="nb-tools__clear" aria-label="Clear search"
-                                onClick={() => setQuery('')}>×</button>
+                                onClick={() => closeSearch(true)}>×</button>
                         )}
                     </div>
-                    <button type="button" className="nb-tools__sort" onClick={() => setSortOpen(true)}
-                        aria-haspopup="dialog" title={`Sort ${text.many}`}>
-                        <i className="sort icon" aria-hidden="true"></i>
-                        {sortInfo.label}
-                    </button>
+                    {searching ? (
+                        <button type="button" className="nb-tools__cancel" onClick={() => closeSearch(false)}>Cancel</button>
+                    ) : (
+                        <button type="button" className="nb-tools__sort" onClick={() => setSortOpen(true)}
+                            aria-haspopup="dialog" title={`Sort ${text.many}`}>
+                            <i className="sort icon" aria-hidden="true"></i>
+                            {sortInfo.label}
+                        </button>
+                    )}
                 </div>
             )}
 
             {!listLoaded && loadError && <LoadError message={loadError} onRetry={loadList} />}
             {((!ready && !loadError) || (ready && hasBooks && !sort)) && <Spinner label={`Loading ${text.many}…`} />}
 
-            {ready && hasBooks && sort && (
+            {ready && hasBooks && searching && (
+                <SearchAllResults q={query} notebooks={shown} list={isNotebooks ? 'notebooks' : 'wordbooks'}
+                    many={text.Many} onStatus={setResultsStatus} />
+            )}
+
+            {ready && hasBooks && sort && !searching && (
                 shown.length === 0 ? (
                     <div className="cb-empty">No {text.many} match “{query.trim()}”.</div>
                 ) : draggable ? (
@@ -206,12 +256,12 @@ function AccountPage({
             )}
 
             {/* iPhone app: what's downloaded, and Remove all downloads. */}
-            {isNotebooks && <DeviceDownloads />}
+            {isNotebooks && !searching && <DeviceDownloads />}
 
             {/* Who's signed in, and Delete account. */}
             {/* Teacher status and a link to /teacher (on a computer only). */}
-            {isNotebooks && <TeacherAccountRow />}
-            {isNotebooks && <DeleteAccount />}
+            {isNotebooks && !searching && <TeacherAccountRow />}
+            {isNotebooks && !searching && <DeleteAccount />}
 
             {sortOpen && (
                 <div className="cb-sheet__overlay" onMouseDown={() => setSortOpen(false)}>

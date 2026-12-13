@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import { connect } from 'react-redux';
 import requireAuth from '../components/hocs/requireAuth';
 import {
@@ -36,9 +37,7 @@ function InboxList({ inbox, fetchInbox }) {
     return (
         <div className="cb-detail">
             <div className="inbox-head">
-                <Link className="cb-mbar__back" to="/account" aria-label="My notebooks" title="My notebooks">
-                    <i className="chevron left icon" aria-hidden="true"></i>
-                </Link>
+                <BackLink to="/account" className="page-back">Notebooks</BackLink>
                 <h1 className="inbox-head__title">Inbox</h1>
             </div>
 
@@ -167,10 +166,7 @@ function InboxItem({ id, wordbooks, fetchInboxItem, moveInboxItem, removeInboxIt
     return (
         <div className="cb-detail cb-detail--item">
             <div className="nb-back nb-back--always">
-                <Link className="nb-back__link" to="/inbox">
-                    <i className="chevron left icon" aria-hidden="true"></i>
-                    <span className="nb-back__name">Inbox</span>
-                </Link>
+                <BackLink className="nb-back__link" to="/inbox">Inbox</BackLink>
             </div>
 
             <section id="worddefinition">

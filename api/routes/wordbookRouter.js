@@ -4,6 +4,7 @@ const cards = require("../cards.js");
 const userSettings = require("../user-settings.js");
 const ttsRefs = require("../tts-refs.js");
 const notebookSearch = require("../notebook-search.js");
+const searchAll = require("../search-all.js");
 const noteLinks = require("../note-links.js");
 const versions = require("../card-versions.js");
 const cardProperties = require("../card-properties.js");
@@ -132,6 +133,23 @@ wordbookRouter.get("/search", function (req, res) {
                 res.status(401).end("Your login session expired.  Please login again.");
             } else {
                 res.status(500).end("Couldn't search this notebook.");
+            }
+        });
+});
+
+// Search every notebook at once (see search-all.js): My Notebooks' "Search all notes".
+// GET /wordbook/search-all?q=… -> { results: [{ type, id, title, where, snippet, notebooks }], more }
+wordbookRouter.get("/search-all", function (req, res) {
+    if (!req.cookies.id_token) return res.status(401).end("Please log in.");
+    searchAll.searchAll(req.cookies.id_token, req.query.q)
+        .then((found) => res.json(found))
+        .catch((err) => {
+            if (err instanceof notebookSearch.SearchError) return res.status(err.status).end(err.message);
+            console.log(`search-all error: ${err.name}`);
+            if (err.name === "TokenExpiredError") {
+                res.status(401).end("Your login session expired.  Please login again.");
+            } else {
+                res.status(500).end("Couldn't search your notes.");
             }
         });
 });

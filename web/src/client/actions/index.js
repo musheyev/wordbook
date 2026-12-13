@@ -1226,6 +1226,22 @@ export const searchNotebook = (wordbook, q, definitions) => async (dispatch, get
   }
 };
 
+/**
+ * Search every notebook at once (My Notebooks' "Search all notes";
+ * api/search-all.js). Changes nothing in the store.
+ * @param {string} q at least 2 letters
+ * @returns {Promise<{results: Array, more: boolean}>}
+ */
+export const searchAllNotes = (q) => async (dispatch, getState, api) => {
+  try {
+    const res = await api.get('/wordbook/search-all', { params: { q } });
+    const data = res.data || {};
+    return { results: Array.isArray(data.results) ? data.results : [], more: !!data.more };
+  } catch (err) {
+    throw new Error(requestErrorMessage(err, "Couldn't search your notes."));
+  }
+};
+
 export const FETCH_WORD_WORDBOOKS = 'fetch_word_wordbooks';
 /** Which notebooks hold a note or word (names), without changing the store. */
 export const getItemNotebooks = (id) => async (dispatch, getState, api) => {

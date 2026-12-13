@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import requireAuth from '../components/hocs/requireAuth';
 import SentenceGapPicker from '../components/SentenceGapPicker';
 import VoiceSpeedPicker from '../components/VoiceSpeedPicker';
@@ -25,7 +25,7 @@ function ReadAloudPage() {
 
     return (
         <div className="admin-page read-aloud-page">
-            <Link to="/more" className="read-aloud-page__back">‹ More</Link>
+            <BackLink to="/more" className="page-back">More</BackLink>
             <div className="admin-page__head">
                 <h1 className="cb-page-title">Read-aloud</h1>
             </div>
