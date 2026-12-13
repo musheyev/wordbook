@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import { connect } from 'react-redux';
 import requireAdmin from '../components/hocs/requireAdmin';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -49,10 +49,8 @@ function AdminAudioCleanupPage({ getAudioArchive, sweepAudioArchive, restoreAudi
 
     return (
         <div className="admin-page">
+            <BackLink to="/admin" className="page-back">Admin</BackLink>
             <div className="admin-page__head">
-                <Link className="cb-mbar__back" to="/admin" aria-label="Admin" title="Admin">
-                    <i className="chevron left icon" aria-hidden="true"></i>
-                </Link>
                 <h1 className="cb-page-title">Audio cleanup</h1>
             </div>
 

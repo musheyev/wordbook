@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import NotebookMenu from './NotebookMenu';
 import GripIcon from './GripIcon';
 import ReadAloud from './ReadAloud';
@@ -158,9 +158,10 @@ export default function PhoneNotebookBar({
     return (
         <div className={`pnb${reorder.on ? ' pnb--reorder' : ''}${ticking ? ' pnb--selecting' : ''}${boxGone && !reorder.on ? ' pnb--scrolled' : ''}`}>
             <div className="pnb__nav">
-                <Link className="pnb__round pnb__back" to={backPath} aria-label={backLabel} title={backLabel}>
-                    <i className="chevron left icon" aria-hidden="true"></i>
-                </Link>
+                {/* "‹ Notebooks": the same back button as everywhere else (BackLink). */}
+                <BackLink className="pnb__back" to={backPath} label={backLabel}>
+                    {backLabel.replace(/^My /i, '').replace(/^./, (c) => c.toUpperCase())}
+                </BackLink>
                 <NotebookMenu name={name} className="pnb__menu" moreButton={!right} extraItems={extraItems}>
                     {boxGone && has && !reorder.on && (
                         <button type="button" className="pnb__round" aria-label="Search this notebook" title="Search"

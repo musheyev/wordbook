@@ -5371,3 +5371,109 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .read-aloud-page__voices { border: 1px solid var(--cb-border); border-radius: var(--cb-radius-sm, 8px); padding: 8px; }
 .read-aloud-page__voices .read-aloud__lang-pick { position: static; margin: 0 0 8px; padding: 0 0 8px; background: none; }
 .read-aloud-page__voices .read-aloud__lang { max-height: 320px; overflow-y: auto; }
+
+/* ===========================================================================
+   One back button (BackLink.js): "‹" and the name of the screen it goes to,
+   blue, at least 44 points tall, the same on every page. It steps back like
+   the browser's Back when that's where it goes (utils/historySteps.js).
+   =========================================================================== */
+.back-link {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px;
+  padding: 0 8px 0 2px; border-radius: var(--cb-radius-sm);
+  color: var(--cb-accent); font-size: 1rem; font-weight: 600; text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.back-link:hover, .back-link:active { color: var(--cb-accent); background: var(--cb-surface); }
+.back-link > i.chevron.icon { margin: 0; font-size: 0.9rem; height: auto; line-height: 1; color: var(--cb-accent); flex: none; }
+.back-link__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The bars above a note: the same blue button (they used to be dark text). */
+.nb-back .back-link.nb-back__link,
+.nb-back--always .back-link.nb-back__link { color: var(--cb-accent); padding: 0 8px 0 2px; }
+/* On its own line above a page's title (Tags, Inbox, More pages, Admin). */
+.back-link.page-back { display: flex; width: fit-content; margin: 0 0 2px -6px; }
+.inbox-head { flex-wrap: wrap; }
+.inbox-head .page-back { flex-basis: 100%; margin-bottom: 0; }
+/* A notebook's list on a phone: "‹ Notebooks", then the notebook's name. */
+.pnb__back.back-link { flex: none; max-width: 42%; padding-right: 4px; }
+
+/* A note opened from "Search all notes": "‹ Results for “bond”", and under
+   it which notebook it's in (a link to the notebook). */
+.nb-back__from { display: flex; flex-direction: column; min-width: 0; }
+.nb-back__from .back-link { min-height: 36px; }
+.nb-back__in {
+  margin: -4px 0 0 20px; font-size: 0.85rem; color: var(--cb-ink-2); text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nb-back__in:hover { color: var(--cb-accent); }
+
+/* ===========================================================================
+   "Search all notes" on My Notebooks (SearchAllResults.js)
+   =========================================================================== */
+.nb-tools__cancel {
+  flex: none; min-height: 40px; padding: 0 6px; border: none; background: none; cursor: pointer;
+  color: var(--cb-accent); font-family: inherit; font-size: 1rem; font-weight: 700;
+}
+@media (max-width: 768px), (max-height: 500px) {
+  /* Room for the results: the title row goes while searching. */
+  .cb-account.is-searching .cb-account__head { display: none; }
+  .cb-account.is-searching .nb-tools { margin-top: 4px; }
+  .cb-account.is-searching .nb-tools__search input { font-size: 16px; padding-top: 11px; padding-bottom: 11px; }
+}
+.sa-results { margin-top: 8px; max-width: 720px; }
+.sa-group { margin-top: 14px; }
+.sa-group__title {
+  margin: 0 2px 2px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--cb-ink-2);
+}
+.sa-row {
+  display: flex; gap: 12px; align-items: flex-start; min-height: 52px; padding: 10px 4px;
+  border-bottom: 1px solid var(--cb-border); color: var(--cb-ink); text-decoration: none;
+}
+.sa-row:hover { background: var(--cb-surface); color: var(--cb-ink); }
+.sa-row__icon {
+  flex: none; width: 32px; height: 32px; border-radius: 8px; margin-top: 1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--cb-accent-weak); color: var(--cb-accent); font-size: 0.85rem; font-weight: 700;
+}
+.sa-row__icon i.icon { margin: 0; height: auto; }
+.sa-row__icon--word { background: #fff4e5; color: #b25e09; }
+.sa-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sa-row__title { font-weight: 700; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-row__where { font-size: 0.82rem; color: var(--cb-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-row__snippet { font-size: 0.9rem; color: var(--cb-ink-2); margin-top: 2px; }
+.sa-row mark { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; }
+.sa-note { margin: 14px 2px; font-size: 0.9rem; color: var(--cb-ink-2); }
+.sa-note--error { color: #b42318; }
+.sa-empty { text-align: center; padding: 28px 10px 8px; color: var(--cb-ink-2); }
+.sa-empty strong { display: block; color: var(--cb-ink); font-size: 1.05rem; margin-bottom: 4px; }
+.sa-dict {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 16px 0 24px; padding: 10px 12px;
+  border: 1px dashed var(--cb-border-strong); border-radius: 10px; background: none; cursor: pointer;
+  color: var(--cb-ink); font-family: inherit; font-size: 0.95rem; text-align: left;
+}
+.sa-dict:hover { border-color: var(--cb-accent); }
+.sa-dict span { flex: 1; }
+.sa-dict b { color: var(--cb-accent); }
+.sa-dict i.icon { margin: 0; color: var(--cb-accent); height: auto; }
+
+/* The find bar on a note opened from a search (FindInNote.js), and the
+   match you're on, lit more strongly than the others. */
+::highlight(search-current) { background-color: #f59e0b; color: #111; }
+.find-bar {
+  position: fixed; z-index: 255; left: 50%; transform: translateX(-50%); bottom: 20px;
+  width: min(420px, calc(100% - 24px)); display: flex; align-items: center; gap: 6px;
+  padding: 6px 6px 6px 14px; border-radius: 12px; background: #1f2430; color: #fff;
+  box-shadow: 0 8px 24px rgba(15, 20, 35, 0.3);
+}
+.find-bar__count { flex: 1; min-width: 0; font-weight: 700; font-size: 0.95rem; white-space: nowrap; }
+.find-bar__in { font-weight: 400; color: #c9d1e1; }
+.find-bar__btn {
+  flex: none; width: 44px; height: 44px; border: none; border-radius: 10px; background: #36405a; color: #fff;
+  cursor: pointer; font-family: inherit; touch-action: manipulation;
+}
+.find-bar__btn .icon { margin: 0; height: auto; }
+.find-bar__btn:disabled { opacity: 0.4; cursor: default; }
+@media (max-width: 768px), (max-height: 500px) {
+  .find-bar { left: 12px; right: 12px; transform: none; width: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.player-bar) .find-bar { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
+}

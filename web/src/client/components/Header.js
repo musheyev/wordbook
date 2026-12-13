@@ -83,8 +83,16 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
     // Tags and More itself (reached from More on phones).
     const inAdminArea = ADMIN_PAGES.some((page) => location.pathname.startsWith(page.to))
         || location.pathname === '/admin';
+    // Show where you are: inside a notebook or one of its notes, the
+    // Notebooks tab stays lit (Wordbooks inside a wordbook), as on its list.
+    // A note opened from My Bookmarks belongs to More, where Bookmarks is.
+    const openedFromBookmarks = /[?&]from=bookmarks\b/.test(location.search);
+    const inNotebookArea = location.pathname.startsWith('/notebook/') && !openedFromBookmarks;
+    const inWordbookArea = location.pathname.startsWith('/wordbook/') && !openedFromBookmarks;
     const inMoreArea = inAdminArea || location.pathname === '/more' || location.pathname === '/tags' || tagName !== ''
-        || location.pathname === '/quizzes' || location.pathname === '/bookmarks' || location.pathname === '/read-aloud';
+        || location.pathname === '/quizzes' || location.pathname === '/bookmarks' || location.pathname === '/read-aloud'
+        || location.pathname === '/classrooms' || location.pathname.startsWith('/classroom/')
+        || openedFromBookmarks;
 
     const [confirmingLogout, setConfirmingLogout] = React.useState(false);
     // Warns when offline changes to My Projects are still waiting (utils/logoutWording.js).
@@ -273,7 +281,8 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
                             );
                         case 'wordbooks':
                             return (
-                                <NavLink key={key} to="/wordbooks" className={mainClass} title={tip('My Wordbooks')}>
+                                <NavLink key={key} to="/wordbooks" title={tip('My Wordbooks')}
+                                    className={(state) => mainClass({ isActive: state.isActive || inWordbookArea })}>
                                     <i className="book icon"></i>
                                     {/* "My" is dropped on phones, to fit the tab. */}
                                     <span className="nav-label"><span className="nav-desk-only">My </span>Wordbooks</span>
@@ -281,7 +290,8 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
                             );
                         case 'notebooks':
                             return (
-                                <NavLink key={key} to="/account" className={mainClass} title={tip('My Notebooks')}>
+                                <NavLink key={key} to="/account" title={tip('My Notebooks')}
+                                    className={(state) => mainClass({ isActive: state.isActive || inNotebookArea })}>
                                     <i className="clone outline icon"></i>
                                     {/* "My" is dropped on phones, to fit the tab. */}
                                     <span className="nav-label"><span className="nav-desk-only">My </span>Notebooks</span>

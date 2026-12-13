@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import { useDispatch, useSelector } from 'react-redux';
 import requireAuth from '../components/hocs/requireAuth';
 import {
@@ -90,11 +91,9 @@ function TagViewPage() {
         body = (
             <>
                 <div className="nb-back">
-                    <Link className="nb-back__link" to={tagPath(tag)}>
-                        <i className="chevron left icon" aria-hidden="true"></i>
-                        <i className="tag icon tag-view__icon" aria-hidden="true"></i>
-                        <span className="nb-back__name">{tag}</span>
-                    </Link>
+                    <BackLink className="nb-back__link" to={tagPath(tag)} label={`Back to the tag ${tag}`}>
+                        <i className="tag icon tag-view__icon" aria-hidden="true"></i>{tag}
+                    </BackLink>
                     <div className="nb-back__nav">
                         <RecentNotesButton current={`${type}:${id}`} />
                         {index !== -1 && items.length > 1 && (
@@ -120,9 +119,7 @@ function TagViewPage() {
     } else {
         body = (
             <div className="tag-view">
-                <Link className="tag-view__back" to="/tags">
-                    <i className="chevron left icon" aria-hidden="true"></i>Tags
-                </Link>
+                <BackLink className="page-back" to="/tags">Tags</BackLink>
                 <h1 className="cb-page-title tag-view__title">
                     <i className="tag icon tag-view__icon" aria-hidden="true"></i>{tag}
                     {allTags !== null && <span className="tag-view__count">{items.length}</span>}

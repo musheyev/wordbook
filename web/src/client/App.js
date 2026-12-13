@@ -12,6 +12,7 @@ import { fetchCurrentUser, fetchInbox } from './actions';
 import { preloadRichTextEditor } from './components/LazyRichTextEditor';
 import { applyShowTtsMarks } from './utils/ttsMarks';
 import { rememberPlace } from './utils/lastPlace';
+import { notePlace } from './utils/historySteps';
 
 // Notes show read-aloud marks if this device chose so (utils/ttsMarks.js).
 applyShowTtsMarks();
@@ -31,6 +32,12 @@ const App = ({ auth, accountDeletion, fetchCurrentUser, fetchInbox }) => {
     useEffect(() => {
         rememberPlace(location.pathname, location.search);
     }, [location.pathname, location.search]);
+
+    // Which address each history entry is, so back buttons can step back
+    // like the browser's Back when that's where they go (utils/historySteps.js).
+    useEffect(() => {
+        notePlace(location.pathname + location.search);
+    }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Stop mobile keyboards from auto-capitalizing the first letter in any text
     // box. Applied globally (once, plus a MutationObserver for fields mounted

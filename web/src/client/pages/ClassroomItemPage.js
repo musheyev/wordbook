@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import BackLink from '../components/BackLink';
 import { useDispatch, useSelector } from 'react-redux';
 import requireAuth from '../components/hocs/requireAuth';
 import ReadAloud from '../components/ReadAloud';
@@ -79,7 +80,7 @@ function ClassroomItemPage() {
         dispatch(fetchClassroomItem(id, itemId)).then(setItem, (err) => setError(err.message));
     }, [id, itemId, dispatch]);
 
-    const back = <Link to={classroomPath(id)} className="classroom-page__back">‹ Back to the classroom</Link>;
+    const back = <BackLink to={classroomPath(id)} className="page-back">Classroom</BackLink>;
     if (error) return <div className="cb-account classroom-page">{back}<div className="cb-empty">{error}</div></div>;
     if (!item) return <div className="cb-account classroom-page">{back}<p className="classrooms-page__muted">Loading…</p></div>;
 

@@ -1,0 +1,165 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}
+body{margin:0;padding:26px 30px 34px;background:#eef0f4;font:15px/1.35 Lato,"Helvetica Neue",Arial,sans-serif;color:#1b2333;width:1640px}
+h1{font-size:22px;margin:0 0 4px}
+.lead{margin:0 0 20px;color:#5b6577;font-size:14px}
+.row{display:flex;gap:26px;align-items:flex-start}
+.side{flex:none}
+.tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:5px;margin-bottom:8px}
+.tag.b{background:#fde8e8;color:#b42318}.tag.a{background:#e4f5ea;color:#1a7f43}
+.cap{font-size:13.5px;color:#3b4456;width:360px;margin:0 0 10px;min-height:54px}
+.divider{width:2px;align-self:stretch;background:#cfd5e0;margin:0 4px}
+/* phone */
+.ph{width:360px;height:740px;background:#fff;border-radius:34px;border:9px solid #1b2333;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.status{height:26px;flex:none}
+.body{flex:1;overflow:hidden;padding:4px 16px 0}
+.title{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.title h2{font-size:25px;margin:0;font-weight:800}
+.new{background:#2563eb;color:#fff;border-radius:9px;padding:8px 14px;font-weight:700;font-size:14.5px}
+.tools{display:flex;gap:8px;margin-bottom:12px}
+.box{flex:1;display:flex;align-items:center;gap:8px;border:1px solid #cfd5e0;border-radius:9px;padding:9px 11px;font-size:15.5px;color:#8a93a3}
+.box.on{border:2px solid #2563eb;color:#1b2333;padding:8px 10px}
+.box .x{margin-left:auto;color:#8a93a3;font-size:17px}
+.sort{border:1px solid #cfd5e0;border-radius:9px;padding:9px 11px;font-size:14px;color:#3b4456}
+.cancel{color:#2563eb;font-weight:700;font-size:15px;align-self:center}
+.card{border:1px solid #e0e4eb;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.card b{color:#2563eb;font-size:17px}
+.card .p{font-size:13.5px;color:#5b6577;margin-top:3px}
+.empty{text-align:center;color:#5b6577;padding:34px 10px 10px;font-size:15px}
+.empty strong{display:block;color:#1b2333;font-size:16px;margin-bottom:6px}
+.g{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6b7486;margin:14px 2px 4px}
+.g:first-child{margin-top:2px}
+.res{display:flex;gap:11px;padding:10px 2px;border-bottom:1px solid #eef0f4;min-height:48px}
+.res .ic{flex:none;width:30px;height:30px;border-radius:8px;background:#eef3ff;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:15px}
+.res .ic.w{background:#fff4e5;color:#b25e09}
+.res .t{font-weight:700;font-size:15px}
+.res .w{font-size:12.5px;color:#6b7486;margin-top:1px}
+.res .s{font-size:13.5px;color:#3b4456;margin-top:3px}
+mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
+.more{color:#2563eb;font-weight:700;font-size:14px;padding:10px 2px}
+.dict{display:flex;align-items:center;gap:10px;margin-top:10px;padding:12px;border:1px dashed #cfd5e0;border-radius:10px;color:#3b4456;font-size:14px}
+.dict b{color:#2563eb}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
+.chips span{border:1px solid #cfd5e0;border-radius:16px;padding:6px 11px;font-size:13.5px;color:#3b4456}
+.tabs{flex:none;display:flex;border-top:1px solid #e0e4eb;background:#f7f8fa;height:62px}
+.tabs div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:#5b6577}
+.tabs .on{color:#2563eb}
+.tabs i{font-style:normal;font-size:18px;line-height:1}
+.kb{flex:none;height:200px;background:#d1d5db;display:flex;align-items:center;justify-content:center;color:#6b7280;font-size:13px}
+/* word page */
+.wsearch{display:flex;align-items:center;gap:8px;border:1px solid #cfd5e0;border-radius:9px;padding:9px 11px;font-size:15.5px;margin:6px 0 16px}
+.wh{font-size:26px;font-weight:800;margin:0 0 2px}
+.pos{color:#6b7486;font-style:italic;font-size:14px;margin:8px 0 3px}
+.def{font-size:14.5px;margin:0 0 6px;padding-left:14px}
+.callout{position:absolute;background:#b42318;color:#fff;font-size:12.5px;font-weight:700;padding:6px 9px;border-radius:7px;box-shadow:0 4px 10px rgba(0,0,0,.18);max-width:200px;line-height:1.3}
+.callout.g2{background:#1a7f43}
+/* note page */
+.crumb{font-size:13px;color:#6b7486;margin:4px 0 6px}
+.back{display:inline-flex;align-items:center;gap:4px;background:#eef3ff;color:#2563eb;font-weight:700;font-size:13.5px;border-radius:16px;padding:6px 11px;margin-bottom:10px}
+.nt{font-size:21px;font-weight:800;margin:0 0 6px}
+.bar{display:flex;gap:8px;margin:6px 0 12px}
+.bar span{width:44px;height:44px;border:1px solid #e0e4eb;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#3b4456;font-size:16px}
+.txt p{margin:0 0 10px;font-size:15px;line-height:1.5}
+.find{position:absolute;left:12px;right:12px;bottom:76px;background:#1b2333;color:#fff;border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:10px;font-size:14px}
+.find b{margin-right:auto}
+.find span{width:30px;height:30px;border-radius:8px;background:#36405a;display:flex;align-items:center;justify-content:center}
+.notes{margin-top:22px;background:#fff;border-radius:12px;padding:14px 18px;font-size:13.5px;color:#3b4456;line-height:1.5}
+.notes h3{margin:0 0 6px;font-size:15px}
+.notes ul{margin:0;padding-left:18px}
+</style>
+
+<h1>#4 · Search across all your notes — before and after</h1>
+<p class="lead">Phone, My Notebooks. Example: you remember writing about “bond” but not which notebook it’s in. (Made-up notes.)</p>
+
+<div class="row">
+  <!-- BEFORE 1 -->
+  <div class="side">
+    <span class="tag b">Before</span>
+    <p class="cap">The box on My Notebooks only matches <b>notebook names</b>. “bond” finds nothing, even though Finance has a note called “Bond basics”.</p>
+    <div class="ph">
+      <div class="status"></div>
+      <div class="body">
+        <div class="title"><h2>My Notebooks</h2><span class="new">+ New</span></div>
+        <div class="tools"><div class="box on">🔍 bond<span class="x">⊗</span></div><div class="sort">⇅ Recent</div></div>
+        <div class="empty"><strong>No notebooks match “bond”</strong>To find it, open each notebook and search inside it.</div>
+      </div>
+      <div class="kb">keyboard</div>
+      <div class="tabs"><div><i>🔍</i>Words</div><div><i>📘</i>Wordbooks</div><div class="on"><i>❐</i>Notebooks</div><div><i>📥</i>Inbox</div><div><i>•••</i>More</div></div>
+      <div class="callout" style="top:250px;left:40px">Search inside is one notebook at a time</div>
+    </div>
+  </div>
+
+  <!-- BEFORE 2 -->
+  <div class="side">
+    <span class="tag b">Before</span>
+    <p class="cap">The Words tab has the 🔍 icon, so it looks like “search”, but it only looks words up in the <b>dictionary</b>. Your notes aren’t searched.</p>
+    <div class="ph">
+      <div class="status"></div>
+      <div class="body">
+        <div class="wsearch">🔍 bond</div>
+        <div class="wh">bond</div>
+        <div class="pos">noun</div>
+        <p class="def">1. A relation between people or groups based on shared feelings or experiences.</p>
+        <p class="def">2. A certificate issued by a government or company promising to repay borrowed money.</p>
+        <div class="pos">verb</div>
+        <p class="def">1. Join or be joined securely to something else.</p>
+      </div>
+      <div class="tabs"><div class="on"><i>🔍</i>Words</div><div><i>📘</i>Wordbooks</div><div><i>❐</i>Notebooks</div><div><i>📥</i>Inbox</div><div><i>•••</i>More</div></div>
+      <div class="callout" style="bottom:80px;left:12px">The 🔍 tab is the dictionary, not your notes</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- AFTER 1 -->
+  <div class="side">
+    <span class="tag a">After</span>
+    <p class="cap">Same box, now <b>“Search all notes”</b>. Results come grouped, each with its notebook. Titles show as you type; matches inside notes come in a moment later.</p>
+    <div class="ph">
+      <div class="status"></div>
+      <div class="body">
+        <div class="tools"><div class="box on">🔍 bond<span class="x">⊗</span></div><span class="cancel">Cancel</span></div>
+        <div class="g">Notes</div>
+        <div class="res"><div class="ic">📄</div><div><div class="t"><mark>Bond</mark> basics</div><div class="w">Finance</div></div></div>
+        <div class="g">Inside notes</div>
+        <div class="res"><div class="ic">📄</div><div><div class="t">Interest rates</div><div class="w">Finance</div><div class="s">…when rates rise, a <mark>bond</mark>’s price falls, because…</div></div></div>
+        <div class="res"><div class="ic">📄</div><div><div class="t">AI strategy for buy-side technology</div><div class="w">Strategy</div><div class="s">…pricing large <mark>bond</mark> portfolios overnight…</div></div></div>
+        <div class="g">Words</div>
+        <div class="res"><div class="ic w">Aa</div><div><div class="t">bono</div><div class="w">Spanish · your note: “a <mark>bond</mark>, a voucher”</div></div></div>
+        <div class="dict"><span>📖</span><span>Look up “<b>bond</b>” in the dictionary ›</span></div>
+      </div>
+      <div class="tabs"><div><i>🔍</i>Words</div><div><i>📘</i>Wordbooks</div><div class="on"><i>❐</i>Notebooks</div><div><i>📥</i>Inbox</div><div><i>•••</i>More</div></div>
+    </div>
+  </div>
+
+  <!-- AFTER 2 -->
+  <div class="side">
+    <span class="tag a">After</span>
+    <p class="cap">Tap a result and the note opens with the match <b>highlighted</b> and scrolled into view. “‹ Results” takes you back to the same list.</p>
+    <div class="ph">
+      <div class="status"></div>
+      <div class="body">
+        <div class="back">‹ Results for “bond”</div>
+        <div class="crumb">Finance</div>
+        <div class="nt">Interest rates</div>
+        <div class="bar"><span>✎</span><span>▶</span><span>☆</span><span>⋯</span></div>
+        <div class="txt">
+          <p>Central banks move short-term rates to cool or warm the economy. Longer rates follow expectations.</p>
+          <p>Prices and yields move opposite ways: when rates rise, a <mark>bond</mark>’s price falls, because new bonds pay more than the old one.</p>
+          <p>Duration tells you how much the price moves for a 1% change in rates.</p>
+        </div>
+      </div>
+      <div class="find"><b>1 of 2 in this note</b><span>‹</span><span>›</span><span>×</span></div>
+      <div class="tabs"><div><i>🔍</i>Words</div><div><i>📘</i>Wordbooks</div><div class="on"><i>❐</i>Notebooks</div><div><i>📥</i>Inbox</div><div><i>•••</i>More</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h3>What stays the same (nothing removed)</h3>
+  <ul>
+    <li>Notebook names still match: notebooks show first in the results under “Notebooks”, and tapping one opens it, as today.</li>
+    <li>Searching inside one notebook (Titles · Tag · Everything · + definitions) stays as it is, in each notebook.</li>
+    <li>Sort (Recent / A–Z / My order), + New, and the Words tab dictionary are unchanged. Cancel or ⊗ brings the notebook list back.</li>
+  </ul>
+</div>

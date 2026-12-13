@@ -19,7 +19,9 @@ import LoadError from '../components/LoadError';
 import { itemPath, notebookPath, listPathFor, correctPrefix } from '../utils/notebookPaths';
 import { cardChunks, wordTitleChunk, firstSentenceChunks, getFirstSentenceOnly } from '../utils/tts';
 import { openQuiz } from '../utils/quizLauncher';
-import { highlightFirstMatch } from '../utils/highlightMatch';
+import BackLink from '../components/BackLink';
+import FindInNote from '../components/FindInNote';
+import { resultsPath } from '../utils/searchAll';
 import { sortItems, DEFAULT_ITEM_SORT } from '../utils/itemSort';
 import useNotebookSearch from '../utils/useNotebookSearch';
 import useRandomDefinitions from '../utils/useRandomDefinitions';
@@ -68,8 +70,13 @@ function WordbookPage({
         const fixed = correctPrefix(location.pathname, wordbookKinds);
         if (fixed) navigate(fixed + location.search, { replace: true });
     }, [location.pathname, wordbookKinds]); // eslint-disable-line react-hooks/exhaustive-deps
-    // Opened from a notebook search result: ?q=<what was searched>.
-    const searchedFor = new URLSearchParams(location.search).get('q');
+    // Opened from a search result: ?q=<what was searched>. From My Notebooks'
+    // "Search all notes" it also says ?from=search (and &list=wordbooks from
+    // My Wordbooks): the back bar then returns to those results.
+    const query = new URLSearchParams(location.search);
+    const searchedFor = query.get('q');
+    const fromSearch = !!id && !!searchedFor && query.get('from') === 'search';
+    const searchList = query.get('list') === 'wordbooks' ? 'wordbooks' : 'notebooks';
     // Opened from My Bookmarks (?from=bookmarks, utils/bookmarks.js): the bar
     // on top steps through the bookmarks instead of this notebook.
     const fromBookmarks = !!id && openedFromBookmarks(location.search);
@@ -219,18 +226,8 @@ function WordbookPage({
         dispatch(rememberRecentNote({ type, id, title: openedTitle }, name));
     }, [name, type, id, openedTitle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Opened from a search result: once the item's content has loaded,
-    // scroll to the first match and highlight it. The content arrives after
-    // the page, so look for it a few times.
-    useEffect(() => {
-        if (!id || !searchedFor) return undefined;
-        let tries = 0;
-        const timer = setInterval(() => {
-            const content = document.getElementById('worddefinition');
-            if (highlightFirstMatch(content, searchedFor) || ++tries >= 25) clearInterval(timer);
-        }, 200);
-        return () => clearInterval(timer);
-    }, [type, id, searchedFor]);
+    // Opened from a search result: the matches in it are lit, with a bar
+    // to step through them (FindInNote, below the note).
 
     const goTo = (i) => navigate(itemPath(name, items[i]), { replace: true });
 
@@ -315,10 +312,7 @@ function WordbookPage({
         body = (
             <>
                 <div className="nb-back nb-back--bookmarks">
-                    <Link className="nb-back__link" to="/bookmarks">
-                        <i className="chevron left icon" aria-hidden="true"></i>
-                        <span className="nb-back__name">My Bookmarks</span>
-                    </Link>
+                    <BackLink className="nb-back__link" to="/bookmarks">My Bookmarks</BackLink>
                     <div className="nb-back__nav">
                         <RecentNotesButton current={`${type}:${id}`} />
                         {bookmarkIndex !== -1 && bookmarkList.length > 1 && (
@@ -346,10 +340,18 @@ function WordbookPage({
         body = (
             <>
                 <div className="nb-back">
-                    <Link className="nb-back__link" to={notebookPath(name)}>
-                        <i className="chevron left icon" aria-hidden="true"></i>
-                        <span className="nb-back__name">{name}</span>
-                    </Link>
+                    {fromSearch ? (
+                        // Back to the search results, and which notebook it's in.
+                        <div className="nb-back__from">
+                            <BackLink className="nb-back__link" to={resultsPath(searchedFor, searchList)}
+                                label={`Back to the results for ${searchedFor}`}>
+                                Results for “{searchedFor}”
+                            </BackLink>
+                            <Link className="nb-back__in" to={notebookPath(name)}>in {name}</Link>
+                        </div>
+                    ) : (
+                        <BackLink className="nb-back__link" to={notebookPath(name)}>{name}</BackLink>
+                    )}
                     <div className="nb-back__nav">
                         {/* Recent notes, then ⌃ ⌄ through this notebook. */}
                         <RecentNotesButton current={`${type}:${id}`} />
@@ -415,6 +417,7 @@ function WordbookPage({
     return (
         <div className={`cb-detail${cardEditorOpen ? ' cb-detail--editing' : ''}${id ? ' cb-detail--item' : ''}`}>
             {body}
+            {id && searchedFor && !cardEditorOpen && <FindInNote query={searchedFor} itemKey={`${type}:${id}`} />}
             <AddItemSheet open={addOpen} wordbook={name} onClose={() => setAddOpen(false)} />
         </div>
     );
