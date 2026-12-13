@@ -10,7 +10,9 @@ import {
     arrangement, toPlaces, moveTask, moveGroup, putInGroup, takeOut, visibleRows,
 } from '../utils/projectArrange';
 import { schedule, span } from '../utils/projectSchedule';
-import { colorHex, taskColor } from '../utils/projectColors';
+import { colorHex, COLOR_CHOICES } from '../utils/projectColors';
+import { projectChartRows } from '../utils/projectRows';
+import { makeProjectFile, projectFileName } from '../utils/projectFile';
 import { ComputerOnly } from '../utils/computerOnly';
 import ProjectGantt, { projectColor, shortDate } from '../components/ProjectGantt';
 import ProjectTaskWindow from '../components/ProjectTaskWindow';
@@ -116,26 +118,11 @@ function Projects() {
     const buildRows = (fset) => {
         const taskById = new Map(tasks.map((t) => [t.id, t]));
         const groupById = new Map(groups.map((g) => [g.id, g]));
-        /** The rows of one project, its groups and tasks one level in from `level`. */
-        const projectRows = (pid, level, editable) => {
-            const color = colorOf(pid);
-            const a = pid === projectId && arr ? arr : arrangement(pid, tasks, groups);
-            return visibleRows(a, fset).map((r) => {
-                if (r.type === 'task') {
-                    const task = taskById.get(r.id);
-                    // Its own colour, else its group's, else the project's.
-                    return { kind: 'task', task, color: taskColor(task, r.group ? groupById.get(r.group) : null, color), level: level + (r.group ? 1 : 0) };
-                }
-                const memberTasks = (a.groups[r.id] || []).map((t) => taskById.get(t.id));
-                const group = groupById.get(r.id);
-                return {
-                    kind: 'group', key: r.id, name: group.name, level, folded: !r.open, editable,
-                    color: colorHex(group.color), colorKey: group.color || null, autoColor: color,
-                    count: memberTasks.length, members: memberTasks.map((t) => t.id), memberTasks,
-                    span: span(placed, memberTasks.map((t) => t.id)),
-                };
-            });
-        };
+        /** The rows of one project, its groups and tasks one level in from `level` (utils/projectRows.js). */
+        const projectRows = (pid, level, editable) => projectChartRows({
+            arr: pid === projectId && arr ? arr : arrangement(pid, tasks, groups),
+            taskById, groupById, placed, folded: fset, color: colorOf(pid), level, editable,
+        });
         if (projectId) return projectRows(projectId, 0, true);
         const out = [];
         projects.forEach((p) => {
@@ -214,6 +201,34 @@ function Projects() {
             setError('Couldn’t make the Excel file. Please try again.');
         }
         setExporting(false);
+    };
+
+    // Export a project file: a read-only copy anyone can open at /open
+    // without an account (utils/projectFile.js, pages/ProjectFilePage.js).
+    // It's made here in the browser and saved straight to the computer.
+    const exportFile = () => {
+        setError('');
+        try {
+            const index = Math.max(0, projects.findIndex((p) => p.id === projectId));
+            const file = makeProjectFile({
+                project,
+                color: COLOR_CHOICES[index % COLOR_CHOICES.length].key,
+                tasks: tasks.filter((t) => t.projectId === projectId),
+                groups: groups.filter((g) => g.projectId === projectId),
+                placed: shownPlaced, holidays, layout: data.layout,
+            });
+            const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = projectFileName(project.name);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err) {
+            setError('Couldn’t make the project file. Please try again.');
+        }
     };
 
     const onGroupAction = (groupId, action, color) => {
@@ -312,7 +327,10 @@ function Projects() {
                     title="Days skipped like weekends in all projects">
                     <i className="calendar alternate outline icon" aria-hidden="true"></i>Holidays
                 </button>
-                {rows.length > 0 && (
+                {/* A project's page: Export ▾ (Excel, or a project file). All
+                    projects: Excel only, as before. */}
+                {rows.length > 0 && project && <ExportMenu exporting={exporting} onExcel={exportExcel} onFile={exportFile} />}
+                {rows.length > 0 && !project && (
                     <button type="button" className="cb-btn cb-btn--ghost" onClick={exportExcel} disabled={exporting}
                         title="Download this chart as an Excel file">
                         <i className="file excel outline icon" aria-hidden="true"></i>{exporting ? 'Exporting…' : 'Export to Excel'}
@@ -378,6 +396,47 @@ function Projects() {
                     : 'It has no tasks.'}
                 onConfirm={removeProject} onCancel={() => setConfirmingDelete(false)} />
         </div>
+    );
+}
+
+/**
+ * A project's Export ▾ button and its menu:
+ *
+ *   Excel (.xlsx)          To print or share as a sheet
+ *   Project file (.json)   A read-only copy anyone can open
+ */
+function ExportMenu({ exporting, onExcel, onFile }) {
+    const [open, setOpen] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+        if (!open) return undefined;
+        const close = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+        window.addEventListener('pointerdown', close);
+        window.addEventListener('keydown', onKey);
+        return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', onKey); };
+    }, [open]);
+    const pick = (action) => () => { setOpen(false); action(); };
+    return (
+        <span className="pexport" ref={wrapRef}>
+            <button type="button" className="cb-btn cb-btn--ghost" aria-haspopup="menu" aria-expanded={open} disabled={exporting}
+                onClick={() => setOpen(!open)}>
+                <i className="download icon" aria-hidden="true"></i>{exporting ? 'Exporting…' : 'Export'}
+                <i className="caret down icon pexport__caret" aria-hidden="true"></i>
+            </button>
+            {open && (
+                <span className="pexport__menu" role="menu">
+                    <button type="button" role="menuitem" onClick={pick(onExcel)}>
+                        <i className="file excel outline icon" aria-hidden="true"></i>
+                        <span>Excel (.xlsx)<small>To print or share as a sheet</small></span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={pick(onFile)}>
+                        <i className="file code outline icon" aria-hidden="true"></i>
+                        <span>Project file (.json)<small>A read-only copy anyone can open</small></span>
+                    </button>
+                </span>
+            )}
+        </span>
     );
 }
 

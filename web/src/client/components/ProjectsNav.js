@@ -33,6 +33,8 @@ import { site } from '../utils/site';
 const OPEN_KEY = 'nav-projects-open';
 export const PROJECTS_PATH = '/projects';
 export const projectPath = (id) => `${PROJECTS_PATH}/${encodeURIComponent(id)}`;
+/** Where a project file is opened, read-only (pages/ProjectFilePage.js). */
+export const OPEN_PATH = '/open';
 
 // Collapsed until you open it (decided), then as you left it.
 const readOpen = () => {
@@ -126,6 +128,11 @@ export default function ProjectsNav({ signedIn, collapsed }) {
                             + New project
                         </button>
                     )}
+                    {/* A project file someone exported, opened read-only (pages/ProjectFilePage.js). */}
+                    <NavLink to={OPEN_PATH}
+                        className={({ isActive }) => `nav-classrooms__room nav-projects__item nav-projects__openfile${isActive ? ' nav-projects__item--open' : ''}`}>
+                        <i className="folder open outline icon" aria-hidden="true"></i>Open a project file
+                    </NavLink>
                 </div>
             )}
         </div>

@@ -12,6 +12,7 @@ import QuizzesPage from './pages/QuizzesPage';
 import NoteLinkPage from './pages/NoteLinkPage';
 import BookmarksPage from './pages/BookmarksPage';
 import ProjectsPage from './pages/ProjectsPage';
+import ProjectFilePage from './pages/ProjectFilePage';
 import MorePage from './pages/MorePage';
 import ReadAloudPage from './pages/ReadAloudPage';
 import PrivacyPage from './pages/PrivacyPage';
@@ -114,6 +115,9 @@ export const routes = [
       ...(site.projects ? [
         { path: 'projects', Component: ProjectsPage },
         { path: 'projects/:projectId', Component: ProjectsPage },
+        // A project file, opened read-only; works signed out (pages/ProjectFilePage.js).
+        { path: 'open', Component: ProjectFilePage },
+        { path: 'open/:fileId', Component: ProjectFilePage },
       ] : []),
       // A note link's address (utils/noteLinks.js): opens the note in a notebook.
       { path: 'note/:type/:id', Component: NoteLinkPage },
