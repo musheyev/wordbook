@@ -50,6 +50,20 @@ export const fetchCurrentUser = () => async (dispatch, getState, api) => {
   }
 };
 
+// Sign-up needs an access code from the administrator for now
+// (pages/SignupPage.js). The server checks it (POST /auth/signup-code), so
+// the code isn't in the website's code. Resolves true, or rejects with the
+// message to show.
+export const checkSignupCode = (code) => async (dispatch, getState, api) => {
+  try {
+    await api.post('/auth/signup-code', { code }, JSON_HEADERS);
+    return true;
+  } catch (err) {
+    const said = err.response && err.response.data && err.response.data.message;
+    throw new Error(said || 'Couldn’t check the code. Check your connection and try again.');
+  }
+};
+
 export const SET_CURRENT_WORD = "set_current_word";
 export const SET_CURRENT_WORD_TYPE = "set_current_word_type";
 export const SET_CURRENT_WORDBOOK = "set_current_wordbook";

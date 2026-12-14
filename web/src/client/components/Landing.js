@@ -1,7 +1,7 @@
 import React from 'react';
 import LegalLinks from './LegalLinks';
 import { Link } from 'react-router-dom';
-import { COGNITO_LOGIN, COGNITO_SIGNUP } from '../utils/cognito';
+import { COGNITO_LOGIN } from '../utils/cognito';
 import { site, isRemembrancer } from '../utils/site';
 
 // Shown when the main area would otherwise be empty: to logged-out visitors
@@ -77,7 +77,7 @@ const Landing = ({ loggedIn = false }) => (
             ) : (
                 <>
                     <span>Save words and build your notebooks.</span>
-                    <a className="cb-btn cb-btn--accent" href={COGNITO_SIGNUP}>Sign up free</a>
+                    <Link className="cb-btn cb-btn--accent" to="/signup">Sign up free</Link>
                     <a className="cb-btn cb-btn--ghost" href={COGNITO_LOGIN}>Log in</a>
                 </>
             )}

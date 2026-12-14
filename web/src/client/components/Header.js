@@ -8,7 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import { useLogoutWording } from '../utils/logoutWording';
 import NavRailResizer from './NavRailResizer';
 import AddItemSheet from './AddItemSheet';
-import { COGNITO_LOGIN, COGNITO_SIGNUP } from '../utils/cognito';
+import { COGNITO_LOGIN } from '../utils/cognito';
 import { notebookFromPathname, isItemPathname } from '../utils/notebookPaths';
 import { ADMIN_PAGES, TEACHER_REQUESTS_CHANGED } from '../utils/adminPages';
 import { site } from '../utils/site';
@@ -407,10 +407,11 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
                             <i className="sign in icon"></i>
                             <span className="nav-label">Login</span>
                         </a>
-                        <a className="nav-item" href={COGNITO_SIGNUP}>
+                        {/* Sign-up asks for an access code first, for now (pages/SignupPage.js). */}
+                        <Link className="nav-item" to="/signup">
                             <i className="edit outline icon"></i>
                             <span className="nav-label">Sign up</span>
-                        </a>
+                        </Link>
                     </>
                 )}
             </div>
