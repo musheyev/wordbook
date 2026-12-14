@@ -187,7 +187,10 @@ authRouter.get("", function (req, res) {
  * It's a speed bump, not a lock: Cognito's own login page still has a
  * "Sign up" link, which this app can't change.
  *
- * Responds 200 { ok: true }, or 403 { message } for a wrong code.
+ * Responds 200 { ok: true }, or 200 { ok: false, message } for a wrong code.
+ * Not an error status: the website's CloudFront turns 403 and 404 answers
+ * into the app's index.html (so page addresses load), and a wrong code
+ * would then look like a yes.
  */
 const SIGNUP_ACCESS_CODE = "199109";   // hard-coded on purpose, while sign-up is closed
 
@@ -195,7 +198,7 @@ authRouter.post("/signup-code", function (req, res) {
     const code = String((req.body && req.body.code) || "").trim();
     if (code === SIGNUP_ACCESS_CODE) return res.json({ ok: true });
     log("Wrong sign-up access code");
-    return res.status(403).json({ message: "That code isn’t right. Ask the administrator for the access code." });
+    return res.json({ ok: false, message: "That code isn’t right. Ask the administrator for the access code." });
 });
 
 /**
