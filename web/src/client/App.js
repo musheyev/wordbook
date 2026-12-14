@@ -8,6 +8,8 @@ import NoteLinks from './components/NoteLinks';
 import OfflineBar from './components/OfflineBar';
 import { PendingDeletion, DeletionScheduledNotice } from './components/PendingDeletion';
 import PlayerPanel from './components/PlayerPanel';
+import SignupDialog from './components/SignupDialog';
+import { closeSignupDialog } from './utils/signupDialog';
 import { fetchCurrentUser, fetchInbox } from './actions';
 import { preloadRichTextEditor } from './components/LazyRichTextEditor';
 import { applyShowTtsMarks } from './utils/ttsMarks';
@@ -77,6 +79,12 @@ const App = ({ auth, accountDeletion, fetchCurrentUser, fetchInbox }) => {
         if (loggedIn) preloadRichTextEditor();
     }, [loggedIn]);
 
+    // Signed in: there's nothing to sign up for. Close the Sign up popup in
+    // case /signup opened it before we knew who this is.
+    useEffect(() => {
+        if (loggedIn) closeSignupDialog();
+    }, [loggedIn]);
+
     // Keep the Inbox badge current without a live connection: load the inbox
     // once after login, and again whenever the user comes back to this tab
     // (the browser fires "visibilitychange" when a tab is shown or hidden).
@@ -111,6 +119,9 @@ const App = ({ auth, accountDeletion, fetchCurrentUser, fetchInbox }) => {
             {loggedIn && <NotebookQuiz />}
             {/* Following links between notes, and "Back to …" (utils/noteLinks.js). */}
             {loggedIn && <NoteLinks />}
+            {/* Signed out: the Sign up popup, opened by every Sign up button
+                (components/SignupDialog.js). */}
+            {!loggedIn && <SignupDialog />}
         </div>
     );
 };

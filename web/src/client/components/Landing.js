@@ -3,6 +3,7 @@ import LegalLinks from './LegalLinks';
 import { Link } from 'react-router-dom';
 import { COGNITO_LOGIN } from '../utils/cognito';
 import { site, isRemembrancer } from '../utils/site';
+import { onSignupClick } from '../utils/signupDialog';
 
 // Shown when the main area would otherwise be empty: to logged-out visitors
 // (as a what-is-this-site intro, since search needs an account), and to
@@ -77,7 +78,8 @@ const Landing = ({ loggedIn = false }) => (
             ) : (
                 <>
                     <span>Save words and build your notebooks.</span>
-                    <Link className="cb-btn cb-btn--accent" to="/signup">Sign up free</Link>
+                    {/* Opens the access-code popup in place (components/SignupDialog.js). */}
+                    <Link className="cb-btn cb-btn--accent" to="/signup" onClick={onSignupClick}>Sign up free</Link>
                     <a className="cb-btn cb-btn--ghost" href={COGNITO_LOGIN}>Log in</a>
                 </>
             )}
