@@ -5518,13 +5518,16 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
   body:has(.player-bar) .find-bar { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* /signup: sign-up asks for an access code first, for now (pages/SignupPage.js). */
-.signup-page { display: flex; justify-content: center; padding: 48px 20px; }
-.signup-page__card { width: 100%; max-width: 440px; padding: 24px; border: 1px solid var(--cb-border); border-radius: 14px; background: var(--cb-bg); }
-.signup-page__lead { color: var(--cb-ink-2); margin: 6px 0 18px; }
-.signup-page__label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
-.signup-page__row { display: flex; gap: 8px; }
-.signup-page__input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--cb-border-strong); border-radius: 8px; font: inherit; font-size: 1rem; }
-.signup-page__input:focus { outline: 2px solid var(--cb-accent); outline-offset: 1px; }
-.signup-page__foot { margin: 18px 0 0; color: var(--cb-ink-3); font-size: 0.9rem; }
-.signup-page .cb-sheet__error { margin-top: 10px; }
+/* The Sign up popup: sign-up asks for an access code first, for now (components/SignupDialog.js). */
+.signup-dialog { max-width: 400px; }
+.signup-dialog__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.signup-dialog__close { flex: none; margin: -6px -8px 0 0; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--cb-ink-3); cursor: pointer; }
+.signup-dialog__close:hover { background: var(--cb-surface); color: var(--cb-ink); }
+.signup-dialog__close .icon { margin: 0; }
+.signup-dialog__lead { margin-bottom: 14px; }
+.signup-dialog__label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; color: var(--cb-ink); }
+.signup-dialog__row { display: flex; gap: 8px; }
+.signup-dialog__input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--cb-border-strong); border-radius: 8px; font: inherit; font-size: 1rem; }
+.signup-dialog__input:focus { outline: 2px solid var(--cb-accent); outline-offset: 1px; }
+.signup-dialog .cb-sheet__error { margin-top: 10px; }
+.signup-dialog__foot { margin: 16px 0 4px; color: var(--cb-ink-3); font-size: 0.9rem; }

@@ -19,6 +19,7 @@ import TagItemList from './TagItemList';
 import BrowseNotebookList from './BrowseNotebookList';
 import SidePanelNotebookPicker from './SidePanelNotebookPicker';
 import { tagFromPathname, isTagItemPathname, itemsWithTag } from '../utils/tagPaths';
+import { onSignupClick } from '../utils/signupDialog';
 
 // Two choices about the side panel, remembered in this browser (like its
 // width, NavRailResizer). localStorage can throw (private windows, blocked
@@ -407,8 +408,9 @@ const Header = ({ auth, isAdmin, inboxCount, noteWindowMode, notesFor, notesLeng
                             <i className="sign in icon"></i>
                             <span className="nav-label">Login</span>
                         </a>
-                        {/* Sign-up asks for an access code first, for now (pages/SignupPage.js). */}
-                        <Link className="nav-item" to="/signup">
+                        {/* Sign-up asks for an access code first, for now: a click opens
+                            the code popup in place (components/SignupDialog.js). */}
+                        <Link className="nav-item" to="/signup" onClick={onSignupClick}>
                             <i className="edit outline icon"></i>
                             <span className="nav-label">Sign up</span>
                         </Link>

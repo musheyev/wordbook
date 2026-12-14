@@ -140,7 +140,8 @@ export const routes = [
       { path: 'users', Component: UsersListPage },
       { path: 'admins', Component: AdminsListPage },
       { path: 'login', Component: LoginRedirect },
-      // Sign-up asks for an access code first, for now (pages/SignupPage.js).
+      // Old /signup links: the home page with the access-code popup open
+      // (pages/SignupPage.js, components/SignupDialog.js).
       { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },
     ],
