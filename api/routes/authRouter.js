@@ -1,5 +1,6 @@
 /**
- * Authentication routes (mounted at /auth): sign in, who's signed in, sign out.
+ * Authentication routes (mounted at /auth): sign in, who's signed in, sign out,
+ * and the access code that sign-up needs for now (POST /auth/signup-code).
  *
  * The app doesn't handle passwords itself. Sign-in happens on Cognito's
  * hosted login page, using the OAuth 2.0 "authorization code" flow:
@@ -172,6 +173,29 @@ authRouter.get("", function (req, res) {
 
         })
 
+});
+
+/**
+ * POST /auth/signup-code { code } — may this person go on to sign up?
+ *
+ * Sign-up is closed to the public for now (decided 2026-12-14, temporary):
+ * the site's "Sign up" buttons open the /signup page, which asks for an
+ * access code from the administrator and only sends the browser on to
+ * Cognito's sign-up form when this says yes. The code is checked here, on
+ * the server, so it isn't in the website's code for anyone to read.
+ *
+ * It's a speed bump, not a lock: Cognito's own login page still has a
+ * "Sign up" link, which this app can't change.
+ *
+ * Responds 200 { ok: true }, or 403 { message } for a wrong code.
+ */
+const SIGNUP_ACCESS_CODE = "199109";   // hard-coded on purpose, while sign-up is closed
+
+authRouter.post("/signup-code", function (req, res) {
+    const code = String((req.body && req.body.code) || "").trim();
+    if (code === SIGNUP_ACCESS_CODE) return res.json({ ok: true });
+    log("Wrong sign-up access code");
+    return res.status(403).json({ message: "That code isn’t right. Ask the administrator for the access code." });
 });
 
 /**

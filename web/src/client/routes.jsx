@@ -16,10 +16,11 @@ import ProjectFilePage from './pages/ProjectFilePage';
 import MorePage from './pages/MorePage';
 import ReadAloudPage from './pages/ReadAloudPage';
 import PrivacyPage from './pages/PrivacyPage';
+import SignupPage from './pages/SignupPage';
 import SupportPage from './pages/SupportPage';
 import NotFoundPage from './pages/NotFoundPage';
 import Spinner from './components/Spinner';
-import { COGNITO_LOGIN, COGNITO_SIGNUP } from './utils/cognito';
+import { COGNITO_LOGIN } from './utils/cognito';
 import { isNativeApp } from './native/platform';
 import { nativeSignIn } from './native/auth';
 import { isRemembrancer, site } from './utils/site';
@@ -84,7 +85,6 @@ const SiteHome = () => {
 const WordbooksPage = () => <AccountPage kind="wordbook" />;
 
 const LoginRedirect = () => <ExternalRedirect to={COGNITO_LOGIN} />;
-const SignupRedirect = () => <ExternalRedirect to={COGNITO_SIGNUP} />;
 
 export const routes = [
   {
@@ -140,7 +140,8 @@ export const routes = [
       { path: 'users', Component: UsersListPage },
       { path: 'admins', Component: AdminsListPage },
       { path: 'login', Component: LoginRedirect },
-      { path: 'signup', Component: SignupRedirect },
+      // Sign-up asks for an access code first, for now (pages/SignupPage.js).
+      { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },
     ],
   },
