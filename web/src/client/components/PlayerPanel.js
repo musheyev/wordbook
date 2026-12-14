@@ -14,10 +14,13 @@ import usePhoneLayout from '../utils/usePhoneLayout';
 //
 // On a phone it starts as a small bar, so it doesn't cover the note:
 //
-//   [ ▶ ]  Valuation Dashboard Meeting · Ready        [⌃]
+//   [ ▶ ]  Valuation Dashboard Meeting · Ready     [⌃]  [✕]
 //
 // Tapping the bar (or ⌃) opens all the controls above; ⌄ there makes it the
-// bar again. It stays as you left it from note to note, and the next reading
+// bar again. ✕ closes it: it stops the reading (same as ■ Stop), so the bar
+// goes away. It comes back the next time something is played (a note's
+// read-aloud button), or with the next note opened when "Open audio
+// controls with each note" is on (More → Read-aloud). It stays as you left it from note to note, and the next reading
 // after the controls have gone away starts as the bar.
 //
 // Also when a note is only ready to be read ("Ready", ▶ to start): opening
@@ -107,6 +110,10 @@ export default function PlayerPanel() {
                         {where && <span className="player-bar__where">{where}</span>}
                     </span>
                     <i className="angle up icon" aria-hidden="true"></i>
+                </button>
+                <button type="button" className="player-bar__close" aria-label="Close playback controls"
+                    onClick={() => ttsPlayer.stop()}>
+                    <i className="close icon" aria-hidden="true"></i>
                 </button>
             </div>
         );
