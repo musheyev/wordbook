@@ -55,13 +55,18 @@ export const fetchCurrentUser = () => async (dispatch, getState, api) => {
 // the code isn't in the website's code. Resolves true, or rejects with the
 // message to show.
 export const checkSignupCode = (code) => async (dispatch, getState, api) => {
+  let res;
   try {
-    await api.post('/auth/signup-code', { code }, JSON_HEADERS);
-    return true;
+    res = await api.post('/auth/signup-code', { code }, JSON_HEADERS);
   } catch (err) {
-    const said = err.response && err.response.data && err.response.data.message;
-    throw new Error(said || 'Couldn’t check the code. Check your connection and try again.');
+    throw new Error('Couldn’t check the code. Check your connection and try again.');
   }
+  // Only a clear yes counts: anything else (a wrong code, or a page instead
+  // of an answer) stops here.
+  const data = res && res.data;
+  if (data && data.ok === true) return true;
+  throw new Error((data && typeof data.message === 'string' && data.message)
+    || 'That code isn’t right. Ask the administrator for the access code.');
 };
 
 export const SET_CURRENT_WORD = "set_current_word";
