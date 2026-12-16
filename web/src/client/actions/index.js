@@ -1839,6 +1839,8 @@ export const PROJECTS_LAYOUT_SET = 'projects_layout_set';
 // One project's tasks and groups, after a change to their order or groups.
 export const PROJECT_STATE = 'project_state';
 export const HOLIDAYS_SET = 'holidays_set';
+// One task's updates, after adding, rewording or deleting some.
+export const TASK_UPDATES_SET = 'task_updates_set';
 
 // The server answers refusals as { error: "…" }; show its words when it sent
 // some. With no answer at all (no connection), the error says so (`network`).
@@ -1963,6 +1965,8 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     ...(task.lines ? { lines: task.lines } : {}),
     // Done ("YYYY-MM-DD" or null). Sent only when known, like the height.
     ...('done' in task ? { done: task.done || null } : {}),
+    // How far along (0, 25, 50 or 75). Its updates have their own calls, below.
+    ...('progress' in task ? { progress: task.progress || 0 } : {}),
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {
@@ -2014,6 +2018,59 @@ export const setTaskLines = (task, lines) => changeTask(task, { lines });
 
 /** Mark a task done today, or (`done` false) not done. Its dates don't change (decided). */
 export const setTaskDone = (task, done) => changeTask(task, { done: done ? todayDate() : null });
+
+/**
+ * How far along a task is: 0, 25, 50 or 75 per cent, or 100 for done (the
+ * same as ticking its circle: the per cent it had is kept for unticking).
+ */
+export const setTaskProgress = (task, percent) => (percent >= 100
+  ? changeTask(task, { done: task.done || todayDate() })
+  : changeTask(task, { progress: percent, done: null }));
+
+/**
+ * Change a task's updates (short dated lines, newest first). Online: `call`,
+ * which answers { taskId, updates }. Offline: `local(list)` gives the list to
+ * show now, and `op` is queued.
+ */
+const changeUpdates = (task, call, local, op) => async (dispatch, getState, api) => onlineOrQueued(async () => {
+  const data = await projectsCall(() => call(api, `/projects/${pid(task.projectId)}/tasks/${pid(task.id)}/updates`), "Couldn't save the update.");
+  dispatch({ type: TASK_UPDATES_SET, payload: data });
+}, () => {
+  const now = getState().projects.tasks.find((t) => t.id === task.id) || task;
+  dispatch({ type: TASK_UPDATES_SET, payload: { taskId: task.id, updates: local(now.updates || []) } });
+  queueProjectChange({ projectId: task.projectId, taskId: task.id, label: task.name, ...op });
+});
+
+/** Add an update, dated today on this computer's calendar. */
+export const addTaskUpdate = (task, text) => {
+  const body = { id: newProjectId(), text, date: todayDate(), at: nowIso() };
+  return changeUpdates(task, (api, url) => api.post(url, body, JSON_HEADERS),
+    (list) => [body, ...list], { kind: 'addUpdate', body });
+};
+
+/** Reword an update; its date stays. */
+export const editTaskUpdate = (task, updateId, text) => changeUpdates(task,
+  (api, url) => api.put(`${url}/${pid(updateId)}`, { text }, JSON_HEADERS),
+  (list) => list.map((u) => (u.id === updateId ? { ...u, text } : u)), { kind: 'editUpdate', updateId, body: { text } });
+
+/** Delete these updates: one, or all the ones shown (the task window asks first). */
+export const deleteTaskUpdates = (task, ids) => changeUpdates(task,
+  (api, url) => api.delete(url, { data: { ids }, ...JSON_HEADERS }),
+  (list) => list.filter((u) => !ids.includes(u.id)), { kind: 'deleteUpdates', body: { ids } });
+
+/**
+ * Save the project's plan (utils/projectTracking.js makePlan), in place of
+ * any saved before, or delete it (`plan` null). One plan per project (decided).
+ */
+export const saveProjectPlan = (project, plan) => async (dispatch, getState, api) => onlineOrQueued(async () => {
+  const url = `/projects/${pid(project.id)}/plan`;
+  const saved = await projectsCall(() => (plan ? api.put(url, plan, JSON_HEADERS) : api.delete(url)),
+    plan ? "Couldn't save the plan." : "Couldn't delete the plan.");
+  dispatch({ type: PROJECT_SAVED, payload: saved });
+}, () => {
+  dispatch({ type: PROJECT_SAVED, payload: { ...project, plan } });
+  queueProjectChange({ kind: 'plan', projectId: project.id, body: plan, label: project.name });
+});
 
 /**
  * Delete a task. `starts`: for tasks that waited only for it, the start they

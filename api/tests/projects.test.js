@@ -446,3 +446,91 @@ test("a delete made offline: kept if the task changed after it; harmless if sent
     assert.equal((await projects.listAll(USER)).tasks.length, 0);
     assert.equal((await projects.deleteTask(USER, p.id, a.id, {}, LATER)).kept, "yours");
 });
+
+// ---- Progress, updates and the saved plan ---------------------------------------
+
+const UPDATE = { id: "update-0001", text: "Waiting on  the supplier ", date: "2026-12-15", at: "2026-12-15T10:00:00.000Z" };
+
+test("progress: 0, 25, 50 or 75; an older app that leaves it out doesn't reset it", async () => {
+    assert.throws(() => projects.cleanTask({ name: "A", days: 1, start: MON, progress: 40 }), /Progress/);
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const t = await projects.createTask(USER, p.id, { name: "Order", days: 3, start: MON, progress: 50 });
+    assert.equal(t.progress, 50);
+    const renamed = await projects.updateTask(USER, p.id, t.id, { name: "Order cabinets", days: 3, start: MON });
+    assert.equal(renamed.progress, 50);
+    // Done keeps the per cent, so unticking brings it back.
+    const ticked = await projects.updateTask(USER, p.id, t.id, { ...renamed, done: "2026-11-20" });
+    assert.equal(ticked.progress, 50);
+    assert.equal((await projects.updateTask(USER, p.id, t.id, { ...ticked, done: null })).progress, 50);
+    assert.equal((await projects.updateTask(USER, p.id, t.id, { ...ticked, progress: 0 })).progress, 0);
+});
+
+test("updates: newest first, sent twice is kept once, and saving the task leaves them alone", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const t = await projects.createTask(USER, p.id, { name: "Order", days: 3, start: MON });
+    await projects.addUpdate(USER, p.id, t.id, UPDATE);
+    await projects.addUpdate(USER, p.id, t.id, UPDATE);
+    // Written offline earlier, sent later: still in the order they were written.
+    const { updates } = await projects.addUpdate(USER, p.id, t.id, { id: "update-0000", text: "Ordered", date: "2026-12-11", at: "2026-12-11T09:00:00.000Z" });
+    assert.deepEqual(updates.map((u) => u.text), ["Waiting on the supplier", "Ordered"]);
+    // A copy of the task from before the updates, saved now, can't wipe them.
+    const saved = await projects.updateTask(USER, p.id, t.id, { ...t, name: "Order cabinets", updates: [] });
+    assert.equal(saved.updates.length, 2);
+    await refuses(projects.addUpdate(USER, p.id, t.id, { ...UPDATE, id: "update-0002", text: "  " }), 400);
+    await refuses(projects.addUpdate(USER, p.id, t.id, { text: "x", date: "2026-02-30" }), 400);
+    await refuses(projects.addUpdate(USER, p.id, "no-such-task", { text: "x", date: "2026-12-15" }), 404);
+});
+
+test("updates: adding one isn't a change to the task, so an earlier offline edit still applies", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const t = await projects.createTask(USER, p.id, { name: "Order", days: 3, start: MON });
+    const editedAt = new Date(Date.now() + 5).toISOString();
+    await new Promise((r) => { setTimeout(r, 15); });
+    await projects.addUpdate(USER, p.id, t.id, UPDATE);
+    const saved = await projects.updateTask(USER, p.id, t.id, { ...t, name: "Edited offline", changedAt: editedAt });
+    assert.equal(saved.kept, "yours");
+    assert.equal(saved.updates.length, 1);
+});
+
+test("updates: reword one, delete one, delete all only deletes the ones named", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const t = await projects.createTask(USER, p.id, { name: "Order", days: 3, start: MON });
+    for (const n of [1, 2, 3]) await projects.addUpdate(USER, p.id, t.id, { id: `update-000${n}`, text: `No. ${n}`, date: "2026-12-15", at: `2026-12-15T10:0${n}:00.000Z` });
+    const edited = await projects.editUpdate(USER, p.id, t.id, "update-0002", { text: "Changed" });
+    assert.equal(edited.updates[1].text, "Changed");
+    assert.equal(edited.updates[1].date, "2026-12-15");
+    const left = await projects.deleteUpdates(USER, p.id, t.id, ["update-0001", "update-0002"]);
+    assert.deepEqual(left.updates.map((u) => u.id), ["update-0003"]);
+    await refuses(projects.deleteUpdates(USER, p.id, t.id, undefined), 400);
+    await refuses(projects.editUpdate(USER, p.id, t.id, "update-0001", { text: "x" }), 404);
+});
+
+test("deleting a task keeps the progress and updates of the tasks that waited for it", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const a = await projects.createTask(USER, p.id, { name: "A", days: 1, start: MON });
+    const b = await projects.createTask(USER, p.id, { name: "B", days: 1, after: [a.id], progress: 75 });
+    await projects.addUpdate(USER, p.id, b.id, UPDATE);
+    const { changed } = await projects.deleteTask(USER, p.id, a.id, { [b.id]: "2026-11-17" });
+    assert.equal(changed[0].progress, 75);
+    assert.equal(changed[0].updates.length, 1);
+});
+
+test("the saved plan: kept on the project, replaced by saving again, deleted", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    assert.equal(p.plan, null);
+    const t = await projects.createTask(USER, p.id, { name: "A", days: 1, start: MON });
+    const dates = { start: MON, end: "2026-11-18" };
+    await projects.savePlan(USER, p.id, { date: "2026-12-01", tasks: { [t.id]: { ...dates, extra: 1 } } });
+    assert.deepEqual((await projects.listAll(USER)).projects[0].plan, { date: "2026-12-01", tasks: { [t.id]: dates } });
+    assert.equal((await projects.renameProject(USER, p.id, { name: "New name" })).plan.date, "2026-12-01");
+    await projects.savePlan(USER, p.id, { date: "2026-12-10", tasks: { [t.id]: dates } });
+    assert.equal((await projects.listAll(USER)).projects[0].plan.date, "2026-12-10");
+    assert.equal((await projects.deletePlan(USER, p.id)).plan, null);
+    assert.equal((await projects.listAll(USER)).projects[0].plan, null);
+    await refuses(projects.savePlan(USER, p.id, { date: "2026-12-01", tasks: {} }), 400);
+    await refuses(projects.savePlan(USER, p.id, { date: "2026-12-01", tasks: { [t.id]: { start: "2026-12-05", end: "2026-12-01" } } }), 400);
+});
+
+test("the table's layout keeps the new columns", () => {
+    assert.deepEqual(projects.cleanLayout({ widths: { update: 220 }, folded: ["progress", "slip"] }).folded, ["progress", "slip"]);
+});

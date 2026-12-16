@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { saveTask, deleteTask, openNoteWindow } from '../actions';
+import { saveTask, deleteTask, addTaskUpdate, openNoteWindow } from '../actions';
 import {
     schedule, movesWith, makesLoop, startsAfterDeleting, todayDate, amountOf, daysFrom, HOURS_A_DAY,
     toDay, fromDay, nextWorkday, holidaySet,
@@ -12,6 +12,8 @@ import { Person, personColor, shortDate } from './ProjectGantt';
 import NoteLinkPicker from './NoteLinkPicker';
 import ConfirmDialog from './ConfirmDialog';
 import ColorSwatches from './ColorSwatches';
+import ProjectTaskUpdates from './ProjectTaskUpdates';
+import { PROGRESS_CHOICES, percentOf, progressLabel } from '../utils/projectTracking';
 
 // A task's window in My Projects, opened by clicking a task or its bar, or
 // by "+ Task". It looks like a note window and sits at the bottom right.
@@ -26,10 +28,12 @@ import ColorSwatches from './ColorSwatches';
 //   Takes      [14] [days ▾]   ends Dec 17     ← or [4] [hours ▾]; 8 hours a day
 //   Notes      (Cabinet quotes ×)  🔗 Add link
 //   Colour     (● Same as group) ● ● ● ● ● ● ● ●
+//   Progress   [Not started|25%|50%|75%|✓ Done]
+//   Updates    [What's happening…      ] [Add]    ← saved at once (ProjectTaskUpdates)
 //   If this changes, Install cabinets and Paint move with it.
 //   [Delete task]                          [Cancel] [Save]
 //
-// Nothing is saved until Save. "Starts" is a date for a task that waits for
+// Nothing but the updates is saved until Save. "Starts" is a date for a task that waits for
 // nothing. One that waits starts when the last thing it waits for ends
 // (utils/projectSchedule.js), or, with "Not before", on the later of that
 // and its own date. Removing the last "waits for" keeps the start it had.
@@ -64,16 +68,20 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const [saving, setSaving] = useState(false);
     const [picking, setPicking] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [askingUpdates, setAskingUpdates] = useState(false);      // "Delete all updates?" is open
+    const [updateText, setUpdateText] = useState('');               // typed, not added yet
+    // The task as the store has it now: its updates change while the window is open.
+    const stored = isNew ? null : allTasks.find((t) => t.id === target.task.id) || target.task;
     const nameRef = useRef(null);
 
     useEffect(() => { if (isNew && nameRef.current) nameRef.current.focus(); }, [isNew]);
 
     // Escape closes, unless a picker or dialog on top is open (it closes first).
     useEffect(() => {
-        const onKey = (e) => { if (e.key === 'Escape' && !picking && !confirmingDelete) onClose(); };
+        const onKey = (e) => { if (e.key === 'Escape' && !picking && !confirmingDelete && !askingUpdates) onClose(); };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose, picking, confirmingDelete]);
+    }, [onClose, picking, confirmingDelete, askingUpdates]);
 
     const project = projects.find((p) => p.id === projectId);
     const others = allTasks.filter((t) => t.projectId === projectId && t.id !== draft.id);
@@ -139,6 +147,8 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
         try {
             const { amount, ...task } = draft;
             await dispatch(saveTask(projectId, { ...task, name: draft.name.trim(), days, who: draft.who.trim() }));
+            // An update typed but not added yet goes in too, rather than being lost.
+            if (stored && updateText.trim()) await dispatch(addTaskUpdate(stored, updateText.trim()));
             onClose();
         } catch (err) {
             setError(err.message);
@@ -159,6 +169,8 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
         }
     };
 
+    const updateCount = stored ? (stored.updates || []).length : 0;
+    const updatesNote = updateCount ? `Its ${updateCount === 1 ? 'update is' : `${updateCount} updates are`} deleted too. ` : '';
     const waiting = allTasks.filter((t) => (t.after || []).includes(draft.id)).map((t) => t.name);
 
     return createPortal(
@@ -273,17 +285,24 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     </div>
                 )}
 
-                {/* Done: kept as the day it was marked; dates don't change (decided). Saved with Save. */}
+                {/* How far along. Done is kept as the day it was marked; dates don't change
+                    (decided). Clicking Done again takes it off and shows the per cent it had. */}
                 {!isNew && (
-                    <div className="ptw__row">
-                        <span className="ptw__k">Status</span>
-                        <button type="button" className={`ptw__donebtn${draft.done ? ' is-done' : ''}`} aria-pressed={!!draft.done}
-                            onClick={() => set({ done: draft.done ? null : todayDate() })}>
-                            {draft.done ? '✓ Done' : 'Mark done'}
-                        </button>
+                    <div className="ptw__row ptw__row--wrap">
+                        <span className="ptw__k">Progress</span>
+                        <span className="ptw__progress" role="group" aria-label="Progress">
+                            {PROGRESS_CHOICES.map((p) => (
+                                <button key={p} type="button" aria-pressed={percentOf(draft) === p}
+                                    onClick={() => set({ progress: p, done: null })}>{progressLabel(p)}</button>
+                            ))}
+                            <button type="button" className="ptw__progressdone" aria-pressed={!!draft.done}
+                                onClick={() => set({ done: draft.done ? null : todayDate() })}>✓ Done</button>
+                        </span>
                         {draft.done && <span className="ptw__hint">{shortDate(draft.done)}</span>}
                     </div>
                 )}
+
+                {stored && <ProjectTaskUpdates task={stored} text={updateText} onText={setUpdateText} onAsking={setAskingUpdates} />}
 
                 {moving.length > 0 && (
                     <div className="ptw__ripple">If this changes, {listNames(moving)} {moving.length === 1 ? 'moves' : 'move'} with it.</div>
@@ -305,10 +324,10 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
             <ConfirmDialog open={confirmingDelete} tone="danger" confirmLabel="Delete"
                 title={`Delete “${draft.name}”?`}
                 message={waiting.length === 1
-                    ? `${waiting[0]} will stop waiting for it and keep the date it has now. Linked notes stay as they are.`
+                    ? `${updatesNote}${waiting[0]} will stop waiting for it and keep the date it has now. Linked notes stay as they are.`
                     : waiting.length
-                        ? `${listNames(waiting)} will stop waiting for it and keep the dates they have now. Linked notes stay as they are.`
-                        : 'Linked notes stay as they are.'}
+                        ? `${updatesNote}${listNames(waiting)} will stop waiting for it and keep the dates they have now. Linked notes stay as they are.`
+                        : `${updatesNote}Linked notes stay as they are.`}
                 onConfirm={remove} onCancel={() => setConfirmingDelete(false)} />
         </div>,
         document.body,

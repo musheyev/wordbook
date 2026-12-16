@@ -103,7 +103,7 @@ export async function savedProjectsCopy() {
 /**
  * Keep a change for later. `op`: { kind, projectId?, taskId?, groupId?,
  * body, label }. Edits of the same task (or the same project's order, or a
- * group's colour, or holidays, or the layout) replace the waiting one: only
+ * group's colour or a project's plan, or holidays, or the layout) replace the waiting one: only
  * the last counts.
  */
 export function queueProjectChange(op) {
@@ -111,6 +111,7 @@ export function queueProjectChange(op) {
         (op.kind === 'updateTask' && a.kind === 'updateTask' && a.taskId === op.taskId)
         || (op.kind === 'arrange' && a.kind === 'arrange' && a.projectId === op.projectId)
         || (op.kind === 'groupColor' && a.kind === 'groupColor' && a.groupId === op.groupId)
+        || (op.kind === 'plan' && a.kind === 'plan' && a.projectId === op.projectId)
         || ((op.kind === 'holidays' || op.kind === 'layout') && a.kind === op.kind)
     );
     outbox = [...outbox.filter((a) => !sameAs(a)), { ...op, at: new Date().toISOString() }];
@@ -131,6 +132,11 @@ function send(op) {
         case 'createTask': return api.post(`${p}/tasks`, op.body, JSON_HEADERS);
         case 'updateTask': return api.put(`${p}/tasks/${pid(op.taskId)}`, op.body, JSON_HEADERS);
         case 'deleteTask': return api.delete(`${p}/tasks/${pid(op.taskId)}`, { data: op.body, ...JSON_HEADERS });
+        case 'addUpdate': return api.post(`${p}/tasks/${pid(op.taskId)}/updates`, op.body, JSON_HEADERS);
+        case 'editUpdate': return api.put(`${p}/tasks/${pid(op.taskId)}/updates/${pid(op.updateId)}`, op.body, JSON_HEADERS);
+        case 'deleteUpdates': return api.delete(`${p}/tasks/${pid(op.taskId)}/updates`, { data: op.body, ...JSON_HEADERS });
+        // The saved plan, or null to delete it. The last one sent wins.
+        case 'plan': return op.body ? api.put(`${p}/plan`, op.body, JSON_HEADERS) : api.delete(`${p}/plan`);
         case 'createGroup': return api.post(`${p}/groups`, op.body, JSON_HEADERS);
         case 'renameGroup':
         case 'groupColor': return api.put(`${p}/groups/${pid(op.groupId)}`, op.body, JSON_HEADERS);

@@ -12,6 +12,13 @@
  *   PUT    /projects/:projectId/tasks/:taskId  (the whole task, as for POST) -> task
  *   DELETE /projects/:projectId/tasks/:taskId  { starts? } -> { changed: [tasks] }
  *
+ *   POST   /projects/:projectId/tasks/:taskId/updates            { id?, text, date, at? } -> { taskId, updates }
+ *   PUT    /projects/:projectId/tasks/:taskId/updates/:updateId  { text }                 -> { taskId, updates }
+ *   DELETE /projects/:projectId/tasks/:taskId/updates            { ids }  (one, or all)   -> { taskId, updates }
+ *
+ *   PUT    /projects/:projectId/plan   { date, tasks: { taskId: { start, end } } } -> project  (replaces the saved plan)
+ *   DELETE /projects/:projectId/plan                                               -> project
+ *
  *   POST   /projects/:projectId/groups            { name } -> { projectId, tasks, groups, group }
  *   PUT    /projects/:projectId/groups/:groupId   { name } -> { projectId, tasks, groups }  (rename)
  *   DELETE /projects/:projectId/groups/:groupId   -> { projectId, tasks, groups }  (ungroup: its tasks stay)
@@ -22,8 +29,9 @@
  * harmless), and changes made offline take `changedAt`; if what's stored
  * changed after that, it's kept and the answer says `kept: "theirs"`.
  *
- * A project:  { id, name, created_at }
- * A task:     { id, projectId, name, days, after, start, who, notes: [{ type, id, title }], order, group }
+ * A project:  { id, name, created_at, plan: { date, tasks } | null }
+ * A task:     { id, projectId, name, days, after, start, who, notes: [{ type, id, title }], order, group,
+ *               done, progress, updates: [{ id, date, at, text }] }
  * A group:    { id, projectId, name, order }
  */
 const express = require("express");
@@ -97,6 +105,26 @@ projectsRouter.put("/:projectId/tasks/:taskId", handle(async (req, res) => {
 projectsRouter.delete("/:projectId/tasks/:taskId", handle(async (req, res) => {
     const body = req.body || {};
     res.json(await projects.deleteTask(req.userName, req.params.projectId, req.params.taskId, body.starts, body.changedAt));
+}));
+
+projectsRouter.post("/:projectId/tasks/:taskId/updates", handle(async (req, res) => {
+    res.json(await projects.addUpdate(req.userName, req.params.projectId, req.params.taskId, req.body || {}));
+}));
+
+projectsRouter.put("/:projectId/tasks/:taskId/updates/:updateId", handle(async (req, res) => {
+    res.json(await projects.editUpdate(req.userName, req.params.projectId, req.params.taskId, req.params.updateId, req.body));
+}));
+
+projectsRouter.delete("/:projectId/tasks/:taskId/updates", handle(async (req, res) => {
+    res.json(await projects.deleteUpdates(req.userName, req.params.projectId, req.params.taskId, (req.body || {}).ids));
+}));
+
+projectsRouter.put("/:projectId/plan", handle(async (req, res) => {
+    res.json(await projects.savePlan(req.userName, req.params.projectId, req.body));
+}));
+
+projectsRouter.delete("/:projectId/plan", handle(async (req, res) => {
+    res.json(await projects.deletePlan(req.userName, req.params.projectId));
 }));
 
 projectsRouter.post("/:projectId/groups", handle(async (req, res) => {

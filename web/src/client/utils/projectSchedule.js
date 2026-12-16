@@ -54,10 +54,12 @@ export function fromDay(day) {
 }
 
 /** Today on this computer's calendar, as "YYYY-MM-DD". */
-export function todayDate() {
-    const now = new Date();
+export const todayDate = () => localDate(new Date());
+
+/** The day a moment falls on, on this computer's calendar, as "YYYY-MM-DD". */
+export function localDate(time) {
     const pad = (n) => String(n).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
 }
 
 /** 0 = Sunday … 6 = Saturday. Day 0 (1 Jan 1970) was a Thursday. */

@@ -5,17 +5,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
     fetchProjects, createProject, renameProject, deleteProject, saveProjectsLayout,
     createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines, setTaskDone,
+    setTaskProgress, saveProjectPlan,
 } from '../actions';
 import {
     arrangement, toPlaces, moveTask, moveGroup, putInGroup, takeOut, visibleRows,
 } from '../utils/projectArrange';
 import { schedule, span } from '../utils/projectSchedule';
+import { trackTasks, countTracked, percentDone, makePlan, plannedEnd, slipDays } from '../utils/projectTracking';
 import { colorHex, COLOR_CHOICES } from '../utils/projectColors';
 import { projectChartRows } from '../utils/projectRows';
 import { makeProjectFile, projectFileName } from '../utils/projectFile';
 import { ComputerOnly } from '../utils/computerOnly';
 import ProjectGantt, { projectColor, shortDate } from '../components/ProjectGantt';
 import ProjectTaskWindow from '../components/ProjectTaskWindow';
+import ProjectPlanMenu from '../components/ProjectPlanMenu';
+import { TrackChips, PercentBar, SlipDays } from '../components/ProjectTracking';
 import ProjectHolidays from '../components/ProjectHolidays';
 import ProjectsOfflineBar from '../components/ProjectsOfflineBar';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -37,10 +41,16 @@ import requireAuth from '../components/hocs/requireAuth';
 // task's dates are worked out here from its days and "waits for"
 // (utils/projectSchedule.js), so a change to one task redraws every task
 // after it. Clicking a task opens its window (ProjectTaskWindow).
+//
+// Is it on time (utils/projectTracking.js): what's late or at risk, how much
+// is done, and, on a project's own page, how far its dates have moved since
+// its saved plan (ProjectPlanMenu). A plan is compared with until that's
+// turned off, remembered on this device like the folds.
 const FOLDED_KEY = 'projects-folded';
+const NOT_COMPARED_KEY = 'projects-plan-off';
 
-const readFolded = () => {
-    try { return JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]'); } catch (e) { return []; }
+const readList = (key) => {
+    try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; }
 };
 
 // Signed out: off to the home page, like the other signed-in pages (requireAuth).
@@ -64,7 +74,8 @@ function Projects() {
     const pendingIds = useMemo(() => new Set((sync && sync.pending) || []), [sync]);
     const offline = !!(sync && sync.offline);
     const [loadError, setLoadError] = useState('');
-    const [folded, setFolded] = useState(readFolded);
+    const [folded, setFolded] = useState(() => readList(FOLDED_KEY));
+    const [notCompared, setNotCompared] = useState(() => readList(NOT_COMPARED_KEY));
     // The task window: { projectId, task } (task null = a new one), or null.
     const [windowFor, setWindowFor] = useState(null);
     const [naming, setNaming] = useState(null);     // 'new' | 'rename' | null
@@ -102,6 +113,10 @@ function Projects() {
         const mine = new Set(tasks.filter((t) => t.projectId === projectId).map((t) => t.id));
         return new Map([...placed].filter(([id]) => mine.has(id)));
     }, [placed, tasks, projectId]);
+    const tracking = useMemo(() => trackTasks(tasks, placed, { holidays }), [tasks, placed, holidays]);
+    // The saved plan being compared with (a project's own page only).
+    const comparing = !!(project && project.plan && !notCompared.includes(projectId));
+    const plan = comparing ? project.plan : null;
     /** What a task in this project looks like with no colour of its own: its group's colour, else the project's. */
     const autoColorOf = (pid, task) => {
         const group = task && task.group ? groups.find((g) => g.id === task.group) : null;
@@ -160,6 +175,22 @@ function Projects() {
         dispatch(setTaskDone(task, done)).catch((err) => setError(err.message));
     };
 
+    // A per cent was picked in the Progress column (100 = done).
+    const onProgress = (task, percent) => {
+        setError('');
+        dispatch(setTaskProgress(task, percent)).catch((err) => setError(err.message));
+    };
+    const setComparing = (on) => setNotCompared((was) => {
+        const next = on ? was.filter((id) => id !== projectId) : [...new Set([...was, projectId])];
+        try { localStorage.setItem(NOT_COMPARED_KEY, JSON.stringify(next)); } catch (e) { /* only a preference */ }
+        return next;
+    });
+    /** Save today's dates as the plan (and compare with it), or delete the plan. */
+    const changePlan = (next) => {
+        setError('');
+        dispatch(saveProjectPlan(project, next)).then(() => { if (next) setComparing(true); }).catch((err) => setError(err.message));
+    };
+
     // Select: tick tasks, then put them in a group or take them out of one.
     const selection = picked ? {
         active: true,
@@ -195,7 +226,7 @@ function Projects() {
                 // Every row, folded or not: what's folded here is folded in Excel too.
                 rows: buildRows(new Set()),
                 folded: foldedSet,
-                placed: shownPlaced, holidays,
+                placed: shownPlaced, holidays, tracking, plan,
             });
         } catch (err) {
             setError('Couldn’t make the Excel file. Please try again.');
@@ -263,8 +294,11 @@ function Projects() {
     // How many of the tasks shown are done, in green after the task count.
     const doneCount = shownTasks.filter((t) => t.done).length;
     const doneNote = doneCount ? <> · <em className="projects-page__done">{doneCount} done</em></> : null;
+    const tracked = countTracked(tracking, shownTasks.map((t) => t.id));
+    // While comparing: the project's end in the plan, and how far it has moved.
+    const planEnd = plan && whole ? plannedEnd(plan) : null;
     const meta = projectId
-        ? <>{taskCount(shownTasks.length)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}</>
+        ? <>{taskCount(shownTasks.length)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}{planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, holidays)} /></> : null}</>
         : <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {taskCount(tasks.length)}{doneNote}</>;
 
     const newTask = () => setWindowFor({ projectId: projectId || projects[0].id, task: null });
@@ -301,6 +335,8 @@ function Projects() {
             <div className="projects-page__head">
                 <h1 className="cb-page-title">{project ? project.name : 'My Projects'}</h1>
                 <span className="projects-page__meta">{meta}</span>
+                {project && <PercentBar percent={percentDone(shownTasks)} />}
+                <TrackChips {...tracked} />
                 <span className="projects-page__grow" />
                 {project ? (
                     <>
@@ -329,6 +365,10 @@ function Projects() {
                 </button>
                 {/* A project's page: Export ▾ (Excel, or a project file). All
                     projects: Excel only, as before. */}
+                {rows.length > 0 && project && (
+                    <ProjectPlanMenu plan={project.plan} comparing={comparing} onCompare={() => setComparing(!comparing)}
+                        onSave={() => changePlan(makePlan(shownTasks, placed))} onDelete={() => changePlan(null)} />
+                )}
                 {rows.length > 0 && project && <ExportMenu exporting={exporting} onExcel={exportExcel} onFile={exportFile} />}
                 {rows.length > 0 && !project && (
                     <button type="button" className="cb-btn cb-btn--ghost" onClick={exportExcel} disabled={exporting}
@@ -364,6 +404,7 @@ function Projects() {
                     selection={selection}
                     dragRows={projectId ? dragRows : null} onDrop={projectId ? onDrop : null}
                     onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask} onToggleDone={onToggleDone}
+                    onProgress={onProgress} tracking={tracking} plan={plan}
                     holidays={holidays} pendingIds={pendingIds} />
             )}
 

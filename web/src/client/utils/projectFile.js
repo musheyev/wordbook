@@ -14,7 +14,9 @@
  *     "project": { "name": "Kitchen remodel", "color": "blue" },
  *     "tasks": [ { "id": "t1", "name": "Measure and plan",
  *                  "starts": "2026-11-16", "ends": "2026-11-20",
- *                  "days": 5, "unit": "days", "after": [], ... } ],
+ *                  "days": 5, "unit": "days", "after": [], "progress": 50,
+ *                  "updates": [ { "date": "2026-11-18", "text": "…" } ], ... } ],
+ *     "plan": { "date": "2026-11-01", "tasks": { "t1": { "start", "end" } } },  ← if one was saved
  *     "groups": [ { "id": "g1", "name": "Prep", "order": 0, "color": "teal" } ],
  *     "holidays": [ { "date": "2026-12-25", "name": "Christmas" } ],
  *     "layout": { "widths": {}, "folded": [], "tableFolded": false }
@@ -25,12 +27,17 @@
  * even if the app's date rules change later. Linked notes travel as their
  * titles only: the notes themselves stay private to the account.
  *
+ * Files made before progress, updates and plans were added simply lack them,
+ * and open as before; an older copy of the app ignores them. So the version
+ * stays 1.
+ *
  * A file is someone else's text, so reading one (readProjectFile) checks
  * every field and builds clean objects from scratch: anything unknown is
  * dropped, and anything wrong stops with a short message instead of
  * reaching the chart.
  */
 import { COLOR_CHOICES } from './projectColors.js';
+import { PROGRESS_CHOICES } from './projectTracking.js';
 
 export const FILE_FORMAT = 'myremembrancer-project';
 export const FILE_VERSION = 1;
@@ -39,6 +46,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const MAX_TASKS = 2000;
 const MAX_GROUPS = 500;
+const MAX_UPDATES = 200;
 const COLOR_KEYS = new Set(COLOR_CHOICES.map((c) => c.key));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** The days on either side of a project whose holidays go in its file (the chart shows a little more than the project). */
@@ -101,6 +109,8 @@ export function makeProjectFile({ project, color, tasks, groups, placed, holiday
             color: COLOR_KEYS.has(t.color) ? t.color : null,
             lines: t.lines || 1,
             done: t.done || null,
+            progress: t.progress || 0,
+            updates: (t.updates || []).map((u) => ({ date: u.date, text: u.text })),
             order: t.order || 0,
             // Titles only: a note itself stays in its owner's account.
             notes: (t.notes || []).map((n) => String((n && n.title) || 'Untitled note')),
@@ -125,8 +135,24 @@ export function makeProjectFile({ project, color, tasks, groups, placed, holiday
             .map((h) => (typeof h === 'string' ? { date: h, name: '' } : { date: h.date, name: h.name || '' }))
             .filter((h) => isDate(h.date) && h.date >= from && h.date <= to)
             .sort((a, b) => (a.date < b.date ? -1 : 1)) : [],
+        ...(project.plan ? { plan: { date: project.plan.date, tasks: project.plan.tasks } } : {}),
         ...(layout ? { layout: cleanLayout(layout) } : {}),
     };
+}
+
+/**
+ * The saved plan in a file, rebuilt from its real dates only; null if there's
+ * none. Tasks deleted since the plan are kept: they count for where the
+ * project was meant to end. No prototype on the list, so a task whose id is
+ * a word like "constructor" can't find something that isn't a date.
+ */
+function cleanPlan(plan) {
+    if (!plan || typeof plan !== 'object' || !isDate(plan.date) || !plan.tasks || typeof plan.tasks !== 'object') return null;
+    const tasks = Object.create(null);
+    Object.entries(plan.tasks).slice(0, MAX_TASKS).forEach(([id, d]) => {
+        if (id.length <= 100 && d && isDate(d.start) && isDate(d.end) && d.end >= d.start) tasks[id] = { start: d.start, end: d.end };
+    });
+    return Object.keys(tasks).length ? { date: plan.date, tasks } : null;
 }
 
 /** Stop reading a file: `what` says what's wrong, for the message. */
@@ -155,7 +181,7 @@ function cleanLayout(layout) {
  * Throws an Error whose message can be shown as it is.
  *
  * @param {string} text the file's contents
- * @returns {{exportedAt: string|null, project: {name, color}, tasks: Array, groups: Array, holidays: Array<{date, name}>, layout: object}}
+ * @returns {{exportedAt: string|null, project: {name, color}, tasks: Array, groups: Array, holidays: Array<{date, name}>, plan: object|null, layout: object}}
  */
 export function readProjectFile(text) {
     let data;
@@ -218,6 +244,11 @@ export function readProjectFile(text) {
             color: COLOR_KEYS.has(t.color) ? t.color : null,
             lines: Number.isInteger(t.lines) ? Math.min(5, Math.max(1, t.lines)) : 1,
             done: t.done || null,
+            progress: PROGRESS_CHOICES.includes(t.progress) ? t.progress : 0,
+            updates: (Array.isArray(t.updates) ? t.updates : [])
+                .filter((u) => u && isDate(u.date) && isText(u.text, 2000) && u.text)
+                .slice(0, MAX_UPDATES)
+                .map((u, i) => ({ id: String(i), date: u.date, text: u.text })),
             order: isNumber(t.order) ? t.order : 0,
             notes: notes.slice(0, 50).filter((n) => typeof n === 'string').map((n) => n.slice(0, 300)),
         };
@@ -237,6 +268,7 @@ export function readProjectFile(text) {
         tasks,
         groups,
         holidays,
+        plan: cleanPlan(data.plan),
         layout: cleanLayout(data.layout),
     };
 }

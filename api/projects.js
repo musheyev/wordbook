@@ -38,6 +38,21 @@
 //           (1–5; left out = 1). Set by dragging the row's bottom edge.
 //   done    the day the task was marked done ("YYYY-MM-DD"), or left out
 //           while it isn't. Marking done never changes any dates (decided).
+//   progress how far along it is, for a task that isn't done: 25, 50 or 75
+//           (per cent; left out = not started). Typed in by the user; a
+//           group's or project's per cent is worked out in the web app
+//           (utils/projectTracking.js). Kept when the task is marked done,
+//           so unticking brings it back (decided).
+//   updates short dated lines about how it's going, [{ id, date, at, text }]
+//           ("Dec 15: waiting on supplier"). They have their own routes: a
+//           save of the task never touches them, so a copy of the task
+//           loaded before an update was added can't wipe it out.
+//
+// A project's saved plan (decided: one per project): `plan` on the project's
+// row keeps every task's dates on the day it was saved, so the chart can show
+// how far things have moved since:
+//   { date: "2026-12-01", tasks: { <taskId>: { start, end } } }
+// The dates come from the web app, which is where they're worked out.
 //
 // Offline (decided): the web app can work on projects with no connection and
 // send the changes later. Two things make that safe here:
@@ -71,6 +86,9 @@ const MAX_DAYS = 999;
 const HALF_HOURS_A_DAY = 16;
 const MAX_NOTES = 50;           // linked notes on one task
 const MAX_NOTE_ID = 300;
+const PROGRESS = [0, 25, 50, 75];   // 100 is "done", which is its own field
+const MAX_UPDATES = 200;        // on one task
+const MAX_UPDATE_TEXT = 500;
 
 // The colours a task or a group can be given. Only these names are stored;
 // the web app turns each into its shade (blue is #2563eb, and so on), so the
@@ -152,7 +170,7 @@ function cleanName(name, what) {
  * Checks a task as sent by the web app and returns the fields to store.
  * Pure (no database), so it can be tested on its own.
  *
- * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines?, done? }
+ * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines?, done?, progress? }
  * @returns {{name: string, days: number, after: string[], start: string|null,
  *            who: string, notes: Array<{type: string, id: string}>, order: number}}
  */
@@ -216,6 +234,12 @@ function cleanTask(input) {
     if ("done" in body) {
         if (body.done != null && body.done !== "" && !isDate(body.done)) throw new ProjectError(400, "Choose a real “done” date.");
         task.done = body.done || null;
+    }
+    // How far along: 0, 25, 50 or 75. Left out (an older copy of the app): kept as it was.
+    if ("progress" in body) {
+        const progress = body.progress == null ? 0 : body.progress;
+        if (!PROGRESS.includes(progress)) throw new ProjectError(400, "Progress can be 0, 25, 50 or 75 per cent, or done.");
+        task.progress = progress;
     }
     return task;
 }
@@ -291,6 +315,8 @@ const taskOut = (row) => ({
     unit: row.unit === "hours" ? "hours" : "days",
     lines: row.lines || 1,
     done: row.done || null,
+    progress: row.progress || 0,
+    updates: row.updates || [],
 });
 
 /** A stored group row as the web app sees it. */
@@ -298,7 +324,7 @@ const groupOut = (row) => ({
     id: row.group_id, projectId: row.project_id, name: row.name, order: row.order || 0, color: row.color || null,
 });
 
-const projectOut = (row) => ({ id: row.project_id, name: row.name, created_at: row.created_at });
+const projectOut = (row) => ({ id: row.project_id, name: row.name, created_at: row.created_at, plan: row.plan || null });
 
 async function getProjectRow(userName, projectId) {
     const data = await db().get({ TableName: TABLE, Key: { user_name: userName, item_key: projectKey(projectId) } }).promise();
@@ -442,6 +468,8 @@ async function putTask(userName, projectId, taskId, fields, createdAt) {
     if (row.unit !== "hours") delete row.unit;
     if (!(row.lines > 1)) delete row.lines;
     if (!row.done) delete row.done;
+    if (!row.progress) delete row.progress;
+    if (!(row.updates || []).length) delete row.updates;
     await db().put({ TableName: TABLE, Item: row }).promise();
     return row;
 }
@@ -484,6 +512,9 @@ async function updateTask(userName, projectId, taskId, body) {
     if (!("unit" in fields)) fields.unit = old.unit || "days";
     if (!("lines" in fields)) fields.lines = old.lines || 1;
     if (!("done" in fields)) fields.done = old.done || null;
+    if (!("progress" in fields)) fields.progress = old.progress || 0;
+    // Updates only change through their own routes.
+    fields.updates = old.updates || [];
     const saved = taskOut(await putTask(userName, projectId, taskId, fields, old.created_at));
     return changedAt ? { ...saved, kept: "yours" } : saved;
 }
@@ -516,18 +547,142 @@ async function deleteTask(userName, projectId, taskId, starts, changedAtValue) {
     const changed = [];
     for (const row of rows) {
         if (row.task_id === taskId || !(row.after || []).includes(taskId)) continue;
-        const fields = { ...taskOut(row) };
+        // Everything else stays as it was (its colour, height, updates and so on).
+        const { id, projectId: ofProject, ...fields } = taskOut(row);
         fields.after = fields.after.filter((id) => id !== taskId);
         if (!fields.after.length) {
             const start = given[row.task_id];
             fields.start = isDate(start) ? start : (gone.start || new Date().toISOString().slice(0, 10));
         }
-        // Everything else stays as it was (its colour, unit, height and done too).
-        const { name, days, after, start, who, notes, order, group, color, unit, lines, done } = fields;
-        changed.push(taskOut(await putTask(userName, projectId, row.task_id, { name, days, after, start, who, notes, order, group, color, unit, lines, done }, row.created_at)));
+        changed.push(taskOut(await putTask(userName, projectId, row.task_id, fields, row.created_at)));
     }
     await deleteKeys(userName, [gone.item_key]);
     return { changed };
+}
+
+// ---- Updates: short dated lines on a task ---------------------------------------
+
+/** An update's words, trimmed; refuses an empty or very long one. */
+function cleanUpdateText(value) {
+    const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+    if (!text) throw new ProjectError(400, "Write the update first.");
+    if (text.length > MAX_UPDATE_TEXT) throw new ProjectError(400, `An update can be up to ${MAX_UPDATE_TEXT} characters.`);
+    return text;
+}
+
+/**
+ * Change a task's list of updates. `change(list)` gives the new list. Only
+ * that field is written, and not the task's `updated_at`: an update isn't a
+ * change to the task itself, so it doesn't count when an offline edit of the
+ * task is compared with what's stored (latest wins).
+ *
+ * @returns {Promise<{taskId: string, updates: object[]}>} the list as it is now
+ */
+async function changeUpdates(userName, projectId, taskId, change) {
+    checkId(projectId, "project");
+    checkId(taskId, "task");
+    const Key = { user_name: userName, item_key: taskKey(projectId, taskId) };
+    const { Item } = await db().get({ TableName: TABLE, Key }).promise();
+    if (!Item) throw new ProjectError(404, "That task wasn't found.");
+    const was = Item.updates || [];
+    const updates = change(was);
+    if (updates !== was) {
+        await db().update({
+            TableName: TABLE,
+            Key,
+            UpdateExpression: "SET #u = :u",
+            ExpressionAttributeNames: { "#u": "updates" },
+            ExpressionAttributeValues: { ":u": updates },
+            ConditionExpression: "attribute_exists(item_key)",
+        }).promise();
+    }
+    return { taskId, updates };
+}
+
+/**
+ * Add an update (POST …/tasks/:taskId/updates { id?, text, date }). `date` is
+ * the user's own calendar day, which the server can't know; `at` (the time,
+ * for an update written offline) keeps the list in the order they were written.
+ */
+async function addUpdate(userName, projectId, taskId, body) {
+    const text = cleanUpdateText(body && body.text);
+    if (!isDate(body.date)) throw new ProjectError(400, "That update needs a real date.");
+    const id = idFor(body, "update");
+    const at = changedAtOf({ changedAt: body.at }) || new Date().toISOString();
+    return changeUpdates(userName, projectId, taskId, (list) => {
+        // Sent again (a dropped connection): it's there already.
+        if (list.some((u) => u.id === id)) return list;
+        if (list.length >= MAX_UPDATES) throw new ProjectError(413, `A task can have up to ${MAX_UPDATES} updates.`);
+        return [{ id, date: body.date, at, text }, ...list].sort((a, b) => b.at.localeCompare(a.at));
+    });
+}
+
+/** Reword an update (PUT …/updates/:updateId { text }); its date stays. */
+async function editUpdate(userName, projectId, taskId, updateId, body) {
+    const text = cleanUpdateText(body && body.text);
+    return changeUpdates(userName, projectId, taskId, (list) => {
+        if (!list.some((u) => u.id === updateId)) throw new ProjectError(404, "That update wasn't found.");
+        return list.map((u) => (u.id === updateId ? { ...u, text } : u));
+    });
+}
+
+/**
+ * Delete updates (DELETE …/tasks/:taskId/updates { ids }): one, or all of a
+ * task's. "Delete all" sends the ids it showed, so an update added meanwhile
+ * on another computer isn't lost with them.
+ */
+async function deleteUpdates(userName, projectId, taskId, ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.some((id) => !isId(id))) throw new ProjectError(400, "Choose the updates to delete.");
+    const gone = new Set(ids);
+    return changeUpdates(userName, projectId, taskId, (list) => list.filter((u) => !gone.has(u.id)));
+}
+
+// ---- The saved plan -------------------------------------------------------------
+
+/** Checks a plan as sent by the web app: a day, and each task's dates. Pure. */
+function cleanPlan(body) {
+    const input = body && typeof body === "object" ? body : {};
+    if (!isDate(input.date)) throw new ProjectError(400, "The plan needs the day it was saved.");
+    const given = input.tasks && typeof input.tasks === "object" && !Array.isArray(input.tasks) ? Object.entries(input.tasks) : [];
+    if (!given.length) throw new ProjectError(400, "There are no tasks to save in the plan yet.");
+    if (given.length > MAX_TASKS) throw new ProjectError(413, `A plan can have up to ${MAX_TASKS} tasks.`);
+    const tasks = {};
+    given.forEach(([id, dates]) => {
+        if (!isId(id) || !dates || !isDate(dates.start) || !isDate(dates.end) || dates.end < dates.start) {
+            throw new ProjectError(400, "Each task in the plan needs its dates.");
+        }
+        tasks[id] = { start: dates.start, end: dates.end };
+    });
+    return { date: input.date, tasks };
+}
+
+/** Save the plan, in place of any saved before (PUT /projects/:projectId/plan { date, tasks }). */
+async function savePlan(userName, projectId, body) {
+    checkId(projectId, "project");
+    const plan = cleanPlan(body);
+    const row = await getProjectRow(userName, projectId);
+    await db().update({
+        TableName: TABLE,
+        Key: { user_name: userName, item_key: projectKey(projectId) },
+        UpdateExpression: "SET #p = :p",
+        ExpressionAttributeNames: { "#p": "plan" },
+        ExpressionAttributeValues: { ":p": plan },
+    }).promise();
+    return projectOut({ ...row, plan });
+}
+
+/** Delete the saved plan (DELETE /projects/:projectId/plan). The tasks aren't touched. */
+async function deletePlan(userName, projectId) {
+    checkId(projectId, "project");
+    const row = await getProjectRow(userName, projectId);
+    await db().update({
+        TableName: TABLE,
+        Key: { user_name: userName, item_key: projectKey(projectId) },
+        UpdateExpression: "SET #p = :p",
+        ExpressionAttributeNames: { "#p": "plan" },
+        ExpressionAttributeValues: { ":p": null },
+    }).promise();
+    return projectOut({ ...row, plan: null });
 }
 
 // ---- Groups and order ---------------------------------------------------------
@@ -711,8 +866,8 @@ async function arrange(userName, projectId, body) {
 // computer. Example:
 //   { widths: { name: 260, who: 120 }, folded: ["days"], tableFolded: false }
 const SETTINGS_TABLE = "dictionary_user_settings";
-const LAYOUT_COLUMNS = ["name", "start", "days", "who", "notes"];
-const FOLDABLE = ["start", "days", "who", "notes"];   // the Task column can't fold
+const LAYOUT_COLUMNS = ["name", "start", "days", "progress", "slip", "who", "notes", "update"];
+const FOLDABLE = ["start", "days", "progress", "slip", "who", "notes", "update"];   // the Task column can't fold
 const MIN_WIDTH = { name: 100 };
 const MIN_ANY = 40;
 const MAX_WIDTH = 600;
@@ -809,6 +964,12 @@ module.exports = {
     createTask,
     updateTask,
     deleteTask,
+    addUpdate,
+    editUpdate,
+    deleteUpdates,
+    savePlan,
+    deletePlan,
+    cleanPlan,
     cleanTask,
     cleanColor,
     COLORS,
