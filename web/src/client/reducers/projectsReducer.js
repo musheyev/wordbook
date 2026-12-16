@@ -1,7 +1,8 @@
-import { SET_PROJECTS, PROJECT_SAVED, PROJECT_DELETED, TASKS_SAVED, TASK_DELETED, PROJECTS_LAYOUT_SET, PROJECT_STATE, HOLIDAYS_SET } from '../actions';
+import { SET_PROJECTS, PROJECT_SAVED, PROJECT_DELETED, TASKS_SAVED, TASK_DELETED, PROJECTS_LAYOUT_SET, PROJECT_STATE, HOLIDAYS_SET, TASK_UPDATES_SET } from '../actions';
 
-// My Projects: { projects: [{ id, name, created_at }], tasks: [{ id,
-// projectId, name, days, after, start, who, notes, order, group }], groups:
+// My Projects: { projects: [{ id, name, created_at, plan }], tasks: [{ id,
+// projectId, name, days, after, start, who, notes, order, group, done,
+// progress, updates }], groups:
 // [{ id, projectId, name, order }], holidays: [{ date, name }], layout: { widths,
 // folded, tableFolded } }, or null until
 // loaded (api/projects.js). Saves come back one task or project at a time and
@@ -44,6 +45,11 @@ export default function projectsReducer(state = null, action) {
         case TASK_DELETED:
             if (!state) return state;
             return { ...state, tasks: state.tasks.filter((t) => t.id !== action.payload) };
+        case TASK_UPDATES_SET: {
+            if (!state) return state;
+            const { taskId, updates } = action.payload;
+            return { ...state, tasks: state.tasks.map((t) => (t.id === taskId ? { ...t, updates } : t)) };
+        }
         case HOLIDAYS_SET:
             if (!state) return state;
             return { ...state, holidays: action.payload };

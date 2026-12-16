@@ -98,3 +98,36 @@ test('real dates only', () => {
     assert.equal(isDate('2028-02-29'), true);
     assert.equal(isDate('13/12/2026'), false);
 });
+
+test('progress, updates (without their ids) and the saved plan go along', () => {
+    const tracked = [
+        { ...tasks[0], updates: [{ id: 'u-secret', date: '2026-11-18', at: '2026-11-18T10:00:00.000Z', text: 'Half measured' }] },
+        { ...tasks[1], progress: 50 },
+    ];
+    const plan = { date: '2026-11-01', tasks: { t1: { start: '2026-11-09', end: '2026-11-13' }, gone: { start: '2026-11-16', end: '2026-11-17' } } };
+    const text = JSON.stringify(make({ tasks: tracked, project: { id: 'p1', name: 'Kitchen remodel', plan } }));
+    assert.equal(text.includes('u-secret'), false);
+    const read = readProjectFile(text);
+    assert.equal(read.tasks[1].progress, 50);
+    assert.deepEqual(read.tasks[0].updates, [{ id: '0', date: '2026-11-18', text: 'Half measured' }]);
+    assert.equal(read.plan.date, '2026-11-01');
+    assert.deepEqual(Object.keys(read.plan.tasks), ['t1', 'gone']);
+});
+
+test('a file from before progress, updates and plans still opens; odd values are dropped', () => {
+    const old = make();
+    old.tasks.forEach((t) => { delete t.progress; delete t.updates; });
+    const read = readProjectFile(JSON.stringify(old));
+    assert.equal(read.plan, null);
+    assert.equal(read.tasks[0].progress, 0);
+    assert.deepEqual(read.tasks[0].updates, []);
+    const odd = make();
+    odd.tasks[0].progress = 1000;
+    odd.tasks[0].updates = [{ date: 'soon', text: 'x' }, { date: '2026-11-18', text: 5 }, null];
+    odd.plan = { date: '2026-11-01', tasks: { t1: { start: 'x', end: 'y' } } };
+    const clean = readProjectFile(JSON.stringify(odd));
+    assert.equal(clean.tasks[0].progress, 0);
+    assert.deepEqual(clean.tasks[0].updates, []);
+    assert.equal(clean.plan, null);
+    assert.equal(readProjectFile(JSON.stringify({ ...old, plan: { date: '2026-11-01', tasks: { t1: { start: '2026-11-09', end: '2026-11-13' } } } })).plan.tasks.constructor, undefined);
+});

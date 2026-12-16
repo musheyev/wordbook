@@ -4996,6 +4996,8 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg-scale__week { position: absolute; bottom: 7px; font-size: 0.75rem; color: var(--cb-ink-3); }
 .pg__body { position: relative; }
 .pg__row { display: flex; border-bottom: 1px solid #f0f2f6; }
+/* The table covers the line under its row too, or an arrow scrolled beneath it shows through there. */
+.pg__row .pg__cells { box-shadow: 0 2px 0 #f0f2f6; }
 .pg__row--on, .pg__row--on .pg__cells { background: #f3f7ff; }
 .pg__row--group, .pg__row--group .pg__cells { background: var(--cb-surface); }
 .pg__td { flex: none; padding: 0 8px; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5005,7 +5007,9 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 /* A taller task row: its name wraps, cut off after the row's number of lines
    (-webkit-line-clamp, set on the span). Rows are dragged taller by their
    bottom edge (.pg__sizer), which shows a blue line on hover. */
-.pg__taskname--wrap { white-space: normal; display: flex; align-items: center; }
+.pg__taskname { display: flex; align-items: center; gap: 7px; }
+.pg__taskname--wrap { white-space: normal; }
+.pg__nametext { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pg__namewrap { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 20px; overflow-wrap: anywhere; }
 .pg__sizer { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: row-resize; z-index: 2; }
 .pg__sizer:hover::after, .pg-wrap--sizing .pg__sizer:active::after, .pg__cells--menu > .pg__sizer::after {
@@ -5016,7 +5020,7 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
   position: absolute; right: 10px; bottom: 8px; z-index: 7; padding: 3px 8px; border-radius: 6px; pointer-events: none;
   background: var(--cb-ink); color: #fff; font-size: 0.78rem; white-space: nowrap;
 }
-.pg__groupname { border: none; background: none; font: inherit; font-weight: 700; color: var(--cb-ink); cursor: pointer; padding: 0 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pg__groupname { flex: none; min-width: 0; overflow: hidden; border: none; background: none; font: inherit; font-weight: 700; color: var(--cb-ink); cursor: pointer; padding: 0 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pg__groupname i.icon { margin: 0; color: var(--cb-ink-3); }
 .pg__groupcount { font-weight: 400; color: var(--cb-ink-3); font-size: 0.85rem; margin-left: 4px; }
 .pg__groupcount--all { color: #2f9e44; font-weight: 700; }
@@ -5084,12 +5088,14 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__input--days { width: 72px; }
 .ptw__unit { width: auto; padding-right: 4px; }
 .ptw__hint { color: var(--cb-ink-3); font-size: 0.85rem; }
-.ptw__donebtn {
-  height: 30px; padding: 0 12px; border: 1px solid var(--cb-border-strong); border-radius: 999px;
-  background: #fff; font: inherit; font-size: 0.86rem; color: var(--cb-ink-2); cursor: pointer;
-}
-.ptw__donebtn:hover { border-color: #2f9e44; color: #2b8a3e; }
-.ptw__donebtn.is-done { border-color: #2f9e44; background: #ebfbee; color: #2b8a3e; font-weight: 700; }
+/* How far along a task is (ProjectTaskWindow): one joined row of choices. */
+.ptw__progress { display: inline-flex; border: 1px solid var(--cb-border-strong); border-radius: 8px; overflow: hidden; }
+.ptw__progress button { border: none; border-left: 1px solid var(--cb-border); background: var(--cb-bg); padding: 5px 9px; font: inherit; font-size: 0.85rem; color: var(--cb-ink-2); cursor: pointer; }
+.ptw__progress button:first-child { border-left: none; }
+.ptw__progress button:hover { background: var(--cb-surface); color: var(--cb-ink); }
+.ptw__progress button[aria-pressed="true"] { background: var(--cb-accent-weak); color: var(--cb-accent); font-weight: 700; }
+.ptw__progress .ptw__progressdone[aria-pressed="true"] { background: #ebfbee; color: #2b8a3e; }
+
 .ptw__chip { display: inline-flex; align-items: center; gap: 4px; background: var(--cb-accent-weak); color: var(--cb-accent); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.85rem; font-weight: 700; max-width: 100%; }
 .ptw__chip--note { background: #eef1f5; color: var(--cb-ink-2); }
 .ptw__chiplink { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5108,6 +5114,66 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__menuitem { border: none; background: none; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 0.9rem; }
 .ptw__menuitem:hover { background: var(--cb-accent-weak); }
 .ptw__menuitem--add { color: var(--cb-accent); font-weight: 700; border-top: 1px solid var(--cb-border); border-radius: 0; margin-top: 3px; }
+
+/* Is it on time? (ProjectTracking.js, ProjectGantt.js): red is late, amber is
+   at risk, and the darker part of a bar is done. */
+.ptrack { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; line-height: 1.45; white-space: nowrap; }
+.ptrack--late { background: #fdeaea; color: #b91c1c; }
+.ptrack--risk { background: #fdf0d9; color: #92500a; }
+.ptrack--new { background: var(--cb-accent-weak); color: var(--cb-accent); }
+.ppercent { display: inline-flex; align-items: center; gap: 7px; font-size: 0.92rem; color: var(--cb-ink-2); }
+.ppercent__bar { width: 70px; height: 6px; border-radius: 3px; background: var(--cb-border); overflow: hidden; }
+.ppercent__bar > span { display: block; height: 100%; background: var(--cb-accent); }
+.pslip { color: var(--cb-ink-3); }
+.pslip--later { color: #b91c1c; font-weight: 700; }
+.pslip--earlier { color: #2b8a3e; font-weight: 700; }
+.pg__done.is-partly { border-color: var(--cb-accent); background: conic-gradient(var(--cb-accent) var(--pct), #fff 0); }
+.pg__done.is-partly:hover:not(:disabled) { border-color: #2f9e44; background: conic-gradient(var(--cb-accent) var(--pct), #ebfbee 0); }
+.pg__td--group { font-size: 0.86rem; font-weight: 700; color: var(--cb-ink-2); }
+.pg__pct { margin-left: -6px; padding: 2px 4px 2px 6px; border: 1px solid transparent; border-radius: 6px; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.pg__pct i.icon { margin: 0 0 0 2px; font-size: 0.8em; color: var(--cb-ink-3); }
+.pg__pct:hover, .pg__pct[aria-expanded="true"] { border-color: var(--cb-border-strong); background: var(--cb-bg); }
+.pg-bar__fill { display: block; height: 100%; border-radius: 5px 0 0 5px; background: rgba(0, 0, 0, 0.32); }
+.pg-bar--risk { outline: 2px solid #e08a0b; outline-offset: 1px; }
+.pg-bar__late { position: absolute; top: calc(50% - 9px); height: 18px; box-sizing: border-box; border: 1.5px dashed #dc2626; border-left: none; border-radius: 0 5px 5px 0; background: rgba(220, 38, 38, 0.13); pointer-events: none; z-index: 1; }
+.pg-bar__plan { position: absolute; top: calc(50% + 12px); height: 4px; min-width: 4px; border-radius: 2px; background: #a3acbb; pointer-events: none; z-index: 1; }
+.nav-projects__late { display: inline-block; min-width: 17px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: #fdeaea; color: #b91c1c; font-size: 0.72rem; font-weight: 700; line-height: 17px; text-align: center; }
+
+/* The per cent menu and the updates card: drawn over the page next to the cell. */
+.ppick, .pupcard { position: fixed; z-index: 70; background: var(--cb-bg); border: 1px solid var(--cb-border-strong); border-radius: 10px; box-shadow: 0 10px 28px rgba(30, 40, 60, 0.18); }
+.ppick { display: flex; flex-direction: column; min-width: 140px; padding: 5px; }
+.ppick button { display: flex; align-items: center; gap: 9px; border: none; background: none; text-align: left; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 0.9rem; color: var(--cb-ink); cursor: pointer; }
+.ppick button:hover, .ppick button[aria-checked="true"] { background: var(--cb-accent-weak); }
+.ppie { flex: none; width: 15px; height: 15px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--cb-accent); border-radius: 50%; background: conic-gradient(var(--cb-accent) var(--pct), #fff 0); font-size: 9px; font-weight: 900; line-height: 1; color: #fff; }
+.ppie.is-done { border-color: #2f9e44; background: #2f9e44; }
+.pg__update { display: block; width: 100%; border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.pg__update:hover { color: var(--cb-ink); }
+.pg__updatedate { color: var(--cb-ink-3); }
+.pupcard { width: 320px; padding: 11px 14px 12px; font-size: 0.9rem; color: var(--cb-ink); }
+.pupcard__title { display: block; margin-bottom: 2px; }
+.pupcard__item { padding: 6px 0; border-top: 1px solid var(--cb-border); overflow-wrap: anywhere; }
+.pupcard__title + .pupcard__item { border-top: none; }
+.pupcard__item small { display: block; color: var(--cb-ink-3); }
+.pupcard .projects-page__link { font-size: 0.85rem; }
+
+/* A task's updates, in its window (ProjectTaskUpdates.js). */
+.pup { margin: 8px 0 4px; padding-top: 9px; border-top: 1px solid var(--cb-border); }
+.pup__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.pup__title { color: var(--cb-ink-3); font-size: 0.85rem; }
+.pup__add { display: flex; gap: 8px; }
+.pup__list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 190px; overflow-y: auto; }
+.pup__item { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-top: 1px solid #f0f2f6; font-size: 0.9rem; }
+.pup__item:first-child { border-top: none; }
+.pup__date { flex: none; width: 50px; color: var(--cb-ink-3); font-size: 0.82rem; }
+.pup__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pup__link { flex: none; border: none; background: none; padding: 2px; font: inherit; font-size: 0.82rem; color: var(--cb-ink-3); cursor: pointer; }
+.pup__link:hover { color: var(--cb-ink); text-decoration: underline; }
+.pup__link--go { color: var(--cb-accent); font-weight: 700; }
+.pup__link--danger, .pup__link--danger:hover { color: var(--cb-danger); font-weight: 700; }
+.pup__dots { flex: none; width: 26px; height: 20px; padding: 0; border: none; border-radius: 6px; background: none; color: var(--cb-ink-3); font-weight: 900; line-height: 1; cursor: pointer; }
+.pup__dots:hover, .pup__dots:focus-visible { background: var(--cb-surface); color: var(--cb-ink); }
+.pfile__updates > div { margin-bottom: 4px; }
+.pfile__updates small { color: var(--cb-ink-3); margin-right: 4px; }
 
 /* Columns: resize (drag the line at a header's right; double-click fits),
    fold (« on a header; the strip opens it again), and the line between the
@@ -5154,7 +5220,7 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg__row--dropinto .pg__cells, .pg__row--dropinto { background: var(--cb-accent-weak) !important; box-shadow: inset 0 0 0 2px var(--cb-accent); }
 .pg-dropline { position: absolute; height: 3px; border-radius: 2px; background: var(--cb-accent); z-index: 6; pointer-events: none; }
 .pg-dropline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--cb-accent); }
-.pg__menuwrap { position: relative; margin: 0 6px 0 auto; flex: none; }
+.pg__menuwrap { position: absolute; right: 8px; top: calc(50% - 11px); }
 .pg__dots { width: 26px; height: 22px; padding: 0; border: 1px solid var(--cb-border-strong); border-radius: 6px; background: var(--cb-bg); color: var(--cb-ink-2); cursor: pointer; font-weight: 900; line-height: 1; opacity: 0; }
 .pg__row:hover .pg__dots, .pg__dots[aria-expanded="true"], .pg__dots:focus-visible { opacity: 1; }
 .pg__menu, .projects-selectbar__menu {
@@ -5239,7 +5305,7 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
    bar), the amber dot on a task waiting to be sent, and Delete while offline. */
 .projects-offline .offline-bar { position: static; margin: 0 0 8px; }
 .offline-bar--saved { background: #15803d; }
-.pg__pending { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: #d97706; vertical-align: 1px; }
+.pg__pending { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #d97706; vertical-align: 1px; }
 .projects-page__offbtn { opacity: 0.45; cursor: not-allowed; }
 
 /* ---- Note properties (NotePropertiesButton / NotePropertiesPopup) ---------

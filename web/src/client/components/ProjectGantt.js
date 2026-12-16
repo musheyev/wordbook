@@ -1,9 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange } from '../utils/projectSchedule';
+import { percentOf, percentDone, countTracked, groupSlip, lateLabel } from '../utils/projectTracking';
 import { placeFromRows } from '../utils/projectArrange';
 import { projectColor } from '../utils/projectColors';
 import GripIcon from './GripIcon';
 import ColorSwatches from './ColorSwatches';
+import { TrackChips, TaskChip, ProgressCell, SlipText, SlipDays, UpdateCell } from './ProjectTracking';
 
 // The Gantt chart of My Projects (pages/ProjectsPage.js): a table of tasks on
 // the left, and on the right a timeline with one bar per task.
@@ -63,6 +65,18 @@ import ColorSwatches from './ColorSwatches';
 // the task done (today's date is kept), again to undo. A done task's ✓ is
 // green, its row grey, its bar faded with a ✓ after it. Its dates don't
 // change. A group shows how many of its tasks are done ("2/3").
+//
+// Is it on time? (decided; the sums are in utils/projectTracking.js)
+// - Late: past its last day and not done. A red stretch runs from its end to
+//   today, and "2 days late" follows its name. A task waiting for a late one
+//   gets an amber outline and "at risk". No dates move.
+// - Progress: 25, 50 or 75%, picked in the Progress column. The bar is darker
+//   for the part that's done, and the circle fills like a pie. A group works
+//   out its own from its tasks.
+// - Saved plan, while comparing: a thin grey bar under each task's bar where
+//   the plan had it, and the Slip column.
+// - The Slip column shows only while comparing, and Latest update only once
+//   a task has one: empty columns would just take room from the timeline.
 
 const ROW_H = 38;                       // a one-line row
 const LINE_H = 20;                      // each extra line of a taller task row
@@ -75,15 +89,22 @@ const MAX_DAY = 36;
 
 /** The table's columns, with the widths they have until resized. */
 const COLUMNS = [
-    { key: 'name', label: 'Task', width: 230 },
+    { key: 'name', label: 'Task', width: 260 },
     { key: 'start', label: 'Starts', width: 74 },
     { key: 'days', label: 'Days', width: 52 },
+    { key: 'progress', label: 'Progress', width: 84 },
+    { key: 'slip', label: 'Slip', width: 78 },
     { key: 'who', label: 'Who', width: 150 },
     { key: 'notes', label: 'Notes', width: 58 },
+    { key: 'update', label: 'Latest update', width: 210 },
 ];
 const FOLDED_W = 26;                    // a folded column's strip
 const minWidth = (key) => (key === 'name' ? 100 : 40);
 const MAX_WIDTH = 600;
+// The timeline always gets this much room (if the window has it): columns fold
+// by themselves until it does, these first (see visibleColumns).
+const MIN_TIMELINE = 260;
+const FOLD_FIRST = ['update', 'notes', 'who', 'days'];
 const clampWidth = (key, w) => Math.round(Math.min(MAX_WIDTH, Math.max(minWidth(key), w)));
 const EMPTY_LAYOUT = { widths: {}, folded: [], tableFolded: false };
 const TICK_W = 34;                      // the tick-box column while selecting
@@ -92,16 +113,29 @@ const LEVEL_W = 22;                     // indent per level (project › group �
 
 /**
  * The columns as they show now: each with its width `w`, and `folded`. With
- * the whole table folded, only Task.
+ * the whole table folded, only Task. `empty`: columns with nothing to show.
+ *
+ * The table stays put while the timeline scrolls beneath it, so in a small
+ * window a wide table would hide the timeline completely. When it's wider
+ * than `room`, the least needed columns fold, one by one. That's only how
+ * this window shows them: it isn't saved, and a wider window shows them
+ * again. A column opened by hand (`opened`) is left open.
  */
-function visibleColumns(layout, drag) {
-    return COLUMNS
-        .filter((c) => !layout.tableFolded || c.key === 'name')
+function visibleColumns(layout, drag, empty, room, opened) {
+    const cols = COLUMNS
+        .filter((c) => (!layout.tableFolded || c.key === 'name') && !empty.includes(c.key))
         .map((c) => {
             const folded = c.key !== 'name' && layout.folded.includes(c.key);
             const w = folded ? FOLDED_W : (drag && drag.key === c.key ? drag.width : (layout.widths[c.key] || c.width));
             return { ...c, folded, w };
         });
+    FOLD_FIRST.forEach((key) => {
+        const c = cols.find((col) => col.key === key);
+        if (!c || c.folded || opened.includes(key) || cols.reduce((sum, col) => sum + col.w, 0) <= room) return;
+        c.folded = true;
+        c.w = FOLDED_W;
+    });
+    return cols;
 }
 
 /** How wide a cell's content is, even when it's cut off (plus its padding). */
@@ -109,7 +143,10 @@ function contentWidth(cell) {
     const range = document.createRange();
     range.selectNodeContents(cell);
     const style = window.getComputedStyle(cell);
-    return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2;
+    // A name cut short to leave room for "2 days late": add what's hidden.
+    const name = cell.querySelector('.pg__nametext');
+    const hidden = name ? name.scrollWidth - name.clientWidth : 0;
+    return range.getBoundingClientRect().width + hidden + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -186,10 +223,15 @@ function useWidth(ref) {
  * @param {(task, lines: number) => void} [props.onResizeTask] a task row's bottom edge
  *   was dragged to `lines` lines (or double-clicked: 1); without it, rows can't be resized
  * @param {(task, done: boolean) => void} [props.onToggleDone] a task's done circle was clicked
+ * @param {(task, percent: number) => void} [props.onProgress] a per cent was picked (100 = done);
+ *   without it, the Progress column only shows
+ * @param {{late: Map, risk: Set, today: string}} props.tracking what's late and at risk (projectTracking.trackTasks)
+ * @param {{date: string, tasks: object}} [props.plan] the saved plan to compare with
  */
 export default function ProjectGantt({
     rows, placed, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
-    selection, dragRows, onDrop, onGroupAction, onResizeTask, onToggleDone, holidays = [], pendingIds,
+    selection, dragRows, onDrop, onGroupAction, onResizeTask, onToggleDone, onProgress,
+    tracking, plan, holidays = [], pendingIds,
 }) {
     const boxRef = useRef(null);
     const boxWidth = useWidth(boxRef);
@@ -198,8 +240,12 @@ export default function ProjectGantt({
     const [drag, setDrag] = useState(null);
 
     const saved = { ...EMPTY_LAYOUT, ...(layout || {}) };
-    const cols = visibleColumns(saved, drag);
+    const anyUpdates = rows.some((r) => (r.kind === 'task' ? [r.task] : r.memberTasks || []).some((t) => (t.updates || []).length));
     const selecting = !!(selection && selection.active);
+    // Columns opened by hand, which don't fold by themselves any more.
+    const [opened, setOpened] = useState([]);
+    const cols = visibleColumns(saved, drag, [...(plan ? [] : ['slip']), ...(anyUpdates ? [] : ['update'])],
+        boxWidth ? boxWidth - MIN_TIMELINE - (selecting ? TICK_W : 0) : Infinity, opened);
     const tableW = cols.reduce((sum, c) => sum + c.w, 0) + (selecting ? TICK_W : 0);
     const bodyRef = useRef(null);
     // A task or group being dragged: { item, gap, into, inside, y }.
@@ -291,6 +337,7 @@ export default function ProjectGantt({
         ? placeFromRows(dragRows, moving.gap, moving.item, moving.inside)
         : null;
     const change = (next) => onLayoutChange && onLayoutChange({ ...saved, ...next });
+    const keepOpen = (key) => setOpened((was) => (was.includes(key) ? was : [...was, key]));
     const widthOf = (key) => cols.find((c) => c.key === key).w;
 
     // Drag a line: the column's width follows the pointer; saved on letting go.
@@ -301,6 +348,7 @@ export default function ProjectGantt({
         const startX = e.clientX;
         const startW = widthOf(key);
         let width = startW;
+        keepOpen(key);
         const move = (ev) => { width = clampWidth(key, startW + ev.clientX - startX); setDrag({ key, width }); };
         const up = () => {
             window.removeEventListener('pointermove', move);
@@ -319,14 +367,27 @@ export default function ProjectGantt({
         if (!widths.length) return;
         change({ widths: { ...saved.widths, [key]: clampWidth(key, Math.max(...widths)) } });
     };
-    const fold = (key) => change({ folded: [...saved.folded, key] });
-    const unfold = (key) => change({ folded: saved.folded.filter((k) => k !== key) });
+    const fold = (key) => { setOpened((was) => was.filter((k) => k !== key)); change({ folded: [...saved.folded, key] }); };
+    const unfold = (key) => {
+        keepOpen(key);
+        // One that folded by itself was never saved as folded.
+        if (saved.folded.includes(key)) change({ folded: saved.folded.filter((k) => k !== key) });
+    };
     const toggleTable = () => change({ tableFolded: !saved.tableFolded });
 
-    const range = useMemo(() => chartRange([...placed.values()], today), [placed, today]);
+    // The plan's dates count too, so its grey bars fit on the chart.
+    const range = useMemo(() => chartRange([
+        ...placed.values(),
+        ...(plan ? [...placed.keys()].map((id) => plan.tasks[id]).filter(Boolean) : []),
+    ], today), [placed, plan, today]);
     const room = Math.max(0, boxWidth - tableW - 2);
     const dayW = Math.max(MIN_DAY, Math.min(MAX_DAY, room ? room / range.count : MIN_DAY));
     const timelineW = Math.round(range.count * dayW);
+    // A group's name has the room of the columns before Progress; its own per
+    // cent and slip then line up under those headers.
+    const progressAt = cols.findIndex((c) => c.key === 'progress');
+    const groupCols = progressAt < 0 ? [] : cols.slice(progressAt);
+    const groupNameW = tableW - groupCols.reduce((sum, c) => sum + c.w, 0);
     const x = (date) => (toDay(date) - range.first) * dayW;
 
     // Holidays (all projects): skipped like weekends, shaded like them, and
@@ -415,6 +476,19 @@ export default function ProjectGantt({
         if (box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, (today - range.first - 2) * dayW);
     }, [range.first, today, dayW, boxWidth]);
 
+    /** What a group's row shows under Progress and Slip. */
+    const groupCell = (key, r) => {
+        if (key === 'progress') {
+            const percent = percentDone(r.memberTasks || []);
+            return percent == null ? null : <span title="Worked out from its tasks; longer tasks count more">{percent}%</span>;
+        }
+        if (key === 'slip' && plan) {
+            const days = groupSlip(plan, r.members || [], r.span, holidays);
+            return days == null ? null : <SlipDays days={days} title="How far the end of its last task has moved" />;
+        }
+        return null;
+    };
+
     return (
         <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}${sizing ? ' pg-wrap--sizing' : ''}`}>
         <div className="pg" ref={boxRef}>
@@ -458,12 +532,18 @@ export default function ProjectGantt({
                                     </span>
                                 )}
                                 <button type="button" className="pg__groupname" aria-expanded={!r.folded}
-                                    style={{ paddingLeft: indentOf(r.level) + (selecting ? TICK_W : 0) }}
+                                    style={{ width: groupNameW, paddingLeft: indentOf(r.level) + (selecting ? TICK_W : 0) }}
                                     onClick={() => onToggleGroup && onToggleGroup(r.key)}>
                                     <i className={`${r.folded ? 'caret right' : 'caret down'} icon`} aria-hidden="true"></i>
                                     <span className="pg__groupname-text">{r.name}</span>
                                     <GroupCount tasks={r.memberTasks} count={r.count} />
+                                    <TrackChips {...countTracked(tracking, r.members || [])} />
                                 </button>
+                                {groupCols.map((c) => (
+                                    <div key={c.key} className="pg__td pg__td--group" style={{ width: c.w }}>
+                                        {!c.folded && groupCell(c.key, r)}
+                                    </div>
+                                ))}
                                 {r.editable && onGroupAction && (
                                     <span className="pg__menuwrap">
                                         <button type="button" className="pg__dots" aria-label={`${r.name}: more`} aria-haspopup="menu"
@@ -500,7 +580,9 @@ export default function ProjectGantt({
                             pending={!!(pendingIds && pendingIds.has(r.task.id))}
                             height={heights[i]} lines={linesOf(r.task)} sizing={!!(sizing && sizing.id === r.task.id)}
                             onSize={canSize ? startSize(r.task) : null} onResetSize={canSize ? resetSize(r.task) : null}
-                            onDone={onToggleDone ? (done) => onToggleDone(r.task, done) : null} />
+                            onDone={onToggleDone ? (done) => onToggleDone(r.task, done) : null}
+                            onProgress={onProgress && !selecting ? (percent) => onProgress(r.task, percent) : null}
+                            tracking={tracking} plan={plan} holidays={holidays} />
                     )))}
 
                     {/* Where a dragged task or group will land. */}
@@ -547,14 +629,18 @@ export default function ProjectGantt({
  * its name); `onSize` / `onResetSize` handle its bottom edge, when it can be resized.
  */
 function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending,
-    height, lines, sizing, onSize, onResetSize, onDone }) {
+    height, lines, sizing, onSize, onResetSize, onDone, onProgress, tracking, plan, holidays }) {
     const { task, color, level = 0 } = row;
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
     const open = () => (selection ? selection.toggle(task.id) : onOpen(task));
     const done = !!task.done;
+    const percent = percentOf(task);
+    const lateDays = tracking.late.get(task.id);
+    const risk = tracking.risk.has(task.id);
+    const planned = plan ? plan.tasks[task.id] : null;
     const label = dates
-        ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}${done ? `, done ${shortDate(task.done)}` : ''}`
+        ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}${done ? `, done ${shortDate(task.done)}` : percent ? `, ${percent}% done` : ''}${lateDays ? `, ${lateLabel(lateDays)}` : risk ? ', at risk: it waits for a late task' : ''}`
         : task.name;
     // The name moves right to make room for the done circle.
     const nameIndent = indentOf(level) + (onDone ? DONE_W : 0);
@@ -576,11 +662,11 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                 )}
                 {onDone && !cols[0].folded && (
                     // While selecting, clicks tick tasks for selecting: the circle only shows.
-                    <button type="button" className={`pg__done${done ? ' is-done' : ''}`} disabled={!!selection}
-                        style={{ left: (selection ? TICK_W : 0) + indentOf(level) - 4 }}
+                    <button type="button" className={`pg__done${done ? ' is-done' : percent ? ' is-partly' : ''}`} disabled={!!selection}
+                        style={{ left: (selection ? TICK_W : 0) + indentOf(level) - 4, '--pct': `${percent}%` }}
                         onClick={() => onDone(!done)} aria-pressed={done}
                         aria-label={done ? `${task.name}: done. Mark not done` : `Mark ${task.name} done`}
-                        title={done ? `Done ${shortDate(task.done)} · click to undo` : 'Mark done'}>
+                        title={done ? `Done ${shortDate(task.done)} · click to undo` : percent ? `${percent}% · click to mark done` : 'Mark done'}>
                         {done && <span aria-hidden="true">✓</span>}
                     </button>
                 )}
@@ -592,14 +678,23 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                                 <button key={c.key} type="button" className={`pg__td pg__taskname${lines > 1 ? ' pg__taskname--wrap' : ''}`} data-col="name"
                                     style={{ width: c.w, paddingLeft: nameIndent }} onClick={open} title={task.name}>
                                     {/* A taller row: the name wraps, up to its number of lines. */}
-                                    {lines > 1 ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}>{task.name}</span> : task.name}
+                                    {lines > 1
+                                        ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}>{task.name}</span>
+                                        : <span className="pg__nametext">{task.name}</span>}
                                     {pending && <span className="pg__pending" title="Changed offline, waiting to be sent" aria-label="waiting to be sent" />}
+                                    <TaskChip lateDays={lateDays} risk={risk} />
                                 </button>
                             );
                         case 'start':
                             return <div key={c.key} className="pg__td pg__td--dim" data-col="start" style={{ width: c.w }}>{dates ? shortDate(dates.start) : ''}</div>;
                         case 'days':
                             return <div key={c.key} className="pg__td pg__td--dim" data-col="days" style={{ width: c.w }}>{lengthLabel(task)}</div>;
+                        case 'progress':
+                            return <div key={c.key} className="pg__td pg__td--dim" data-col="progress" style={{ width: c.w }}><ProgressCell task={task} onPick={onProgress} /></div>;
+                        case 'slip':
+                            return <div key={c.key} className="pg__td pg__td--dim" data-col="slip" style={{ width: c.w }}><SlipText planned={planned} dates={dates} holidays={holidays} /></div>;
+                        case 'update':
+                            return <div key={c.key} className="pg__td pg__td--dim" data-col="update" style={{ width: c.w }}><UpdateCell task={task} onOpen={open} /></div>;
                         case 'who':
                             return <div key={c.key} className="pg__td" data-col="who" style={{ width: c.w }}><Person name={task.who} /></div>;
                         default:
@@ -627,9 +722,18 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                 )}
             </div>
             <div className="pg__track" style={{ width: timelineW }}>
+                {dates && planned && (
+                    <span className="pg-bar__plan" style={{ left: x(planned.start), width: x(planned.end) + dayW - x(planned.start) }} aria-hidden="true" />
+                )}
                 {dates && (
-                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}${done ? ' pg-bar--done' : ''}`} onClick={open} title={label} aria-label={label}
-                        style={{ left: x(dates.start), width: x(dates.end) + dayW - x(dates.start), background: color }} />
+                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}${done ? ' pg-bar--done' : ''}${risk ? ' pg-bar--risk' : ''}`} onClick={open} title={label} aria-label={label}
+                        style={{ left: x(dates.start), width: x(dates.end) + dayW - x(dates.start), background: color }}>
+                        {!done && percent > 0 && <span className="pg-bar__fill" style={{ width: `${percent}%` }} />}
+                    </button>
+                )}
+                {/* Late: from its end to today. */}
+                {dates && lateDays > 0 && (
+                    <span className="pg-bar__late" style={{ left: x(dates.end) + dayW, width: x(tracking.today) - x(dates.end) }} aria-hidden="true" />
                 )}
                 {dates && done && <span className="pg-bar__done" style={{ left: x(dates.end) + dayW + 4 }} aria-hidden="true">✓</span>}
             </div>

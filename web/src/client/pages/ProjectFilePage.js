@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { arrangement } from '../utils/projectArrange';
-import { span, lengthLabel } from '../utils/projectSchedule';
+import { span, lengthLabel, localDate } from '../utils/projectSchedule';
 import { colorHex } from '../utils/projectColors';
+import { trackTasks, countTracked, percentDone, percentOf, progressLabel, plannedEnd, slipDays, lateLabel } from '../utils/projectTracking';
+import { TrackChips, PercentBar, SlipDays } from '../components/ProjectTracking';
 import { projectChartRows } from '../utils/projectRows';
 import { readProjectFile, fileForChart, FILE_PROJECT_ID, MAX_FILE_BYTES } from '../utils/projectFile';
 import { listOpenedFiles, getOpenedFile, keepOpenedFile, removeOpenedFile } from '../offline/projectFiles';
@@ -173,6 +175,12 @@ function FileView({ id }) {
         taskById: new Map(chart.tasks.map((t) => [t.id, t])),
         groupById: new Map(chart.groups.map((g) => [g.id, g])),
     } : null), [chart]);
+    // Late and at risk as they were on the day the file was made: the copy
+    // can't know what has been done since, so it doesn't call it late.
+    const tracking = useMemo(() => (chart ? trackTasks(chart.tasks, chart.placed, {
+        holidays: file.holidays, ...(file.exportedAt ? { today: localDate(new Date(file.exportedAt)) } : {}),
+    }) : null), [chart, file]);
+    const [comparing, setComparing] = useState(true);
     /** The chart's rows with these groups folded. */
     const buildRows = (fset) => projectChartRows({
         ...lookups, placed: chart.placed, folded: fset, color: colorHex(file.project.color) || '#2563eb',
@@ -200,6 +208,7 @@ function FileView({ id }) {
     }
     if (!file) return <div className="projects-page"><Spinner label="Opening…" /></div>;
 
+    const plan = comparing ? file.plan : null;
     const toggleGroup = (gid) => setFolded((was) => {
         const next = new Set(was);
         if (next.has(gid)) next.delete(gid); else next.add(gid);
@@ -211,7 +220,7 @@ function FileView({ id }) {
         try {
             const { downloadProjectExcel } = await import('../utils/projectExcel');
             await downloadProjectExcel({
-                title: file.project.name, rows: buildRows(new Set()), folded, placed: chart.placed, holidays: file.holidays,
+                title: file.project.name, rows: buildRows(new Set()), folded, placed: chart.placed, holidays: file.holidays, tracking, plan,
             });
         } catch (err) {
             setError('Couldn’t make the Excel file. Please try again.');
@@ -219,6 +228,7 @@ function FileView({ id }) {
         setExporting(false);
     };
 
+    const planEnd = plan ? plannedEnd(plan) : null;
     const whole = span(chart.placed, chart.tasks.map((t) => t.id));
     const doneCount = chart.tasks.filter((t) => t.done).length;
     const n = chart.tasks.length;
@@ -244,18 +254,27 @@ function FileView({ id }) {
                     {doneCount ? <> · <em className="projects-page__done">{doneCount} done</em></> : null}
                     {g ? ` · ${g} ${g === 1 ? 'group' : 'groups'}` : ''}
                     {whole ? ` · ends ${shortDate(whole.end)}` : ''}
+                    {whole && planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, file.holidays)} /></> : null}
                 </span>
+                <PercentBar percent={percentDone(chart.tasks)} />
+                <TrackChips {...countTracked(tracking, chart.tasks.map((t) => t.id))} />
+                {file.plan && (
+                    <button type="button" className={`cb-btn cb-btn--ghost${comparing ? ' projects-page__on' : ''}`} aria-pressed={comparing}
+                        onClick={() => setComparing(!comparing)}>
+                        <i className="history icon" aria-hidden="true"></i>Compare with plan of {shortDate(file.plan.date)}
+                    </button>
+                )}
             </div>
             {error && <div className="cb-sheet__error" role="alert">{error}</div>}
             {rows.length === 0 ? <div className="cb-empty">This project has no tasks.</div> : (
                 <ProjectGantt rows={rows} placed={chart.placed} selectedId={shown ? shown.id : null}
                     onOpenTask={setShown} onToggleGroup={toggleGroup}
                     layout={layout || file.layout} onLayoutChange={setLayout}
-                    holidays={file.holidays} />
+                    tracking={tracking} plan={plan} holidays={file.holidays} />
             )}
             {shown && (
                 <TaskDetails task={shown} tasks={lookups.taskById} group={shown.group ? lookups.groupById.get(shown.group) : null}
-                    dates={chart.placed.get(shown.id)} onClose={() => setShown(null)} />
+                    dates={chart.placed.get(shown.id)} lateDays={tracking.late.get(shown.id)} onClose={() => setShown(null)} />
             )}
         </div>
     );
@@ -267,7 +286,7 @@ function FileView({ id }) {
  * was done, and its linked notes' titles (the notes themselves aren't in
  * the file).
  */
-function TaskDetails({ task, tasks, group, dates, onClose }) {
+function TaskDetails({ task, tasks, group, dates, lateDays, onClose }) {
     useEffect(() => {
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
         window.addEventListener('keydown', onKey);
@@ -281,6 +300,8 @@ function TaskDetails({ task, tasks, group, dates, onClose }) {
         ['Not before', task.notBefore ? shortDate(task.notBefore) : ''],
         ['Who', task.who],
         ['Group', group ? group.name : ''],
+        ['Progress', task.done ? '' : progressLabel(percentOf(task))],
+        ['Late', lateDays ? `${lateLabel(lateDays)} when exported` : ''],
         ['Done', task.done ? shortDate(task.done) : ''],
     ].filter(([, value]) => value);
     return createPortal(
@@ -292,6 +313,14 @@ function TaskDetails({ task, tasks, group, dates, onClose }) {
                     {rows.map(([label, value]) => (
                         <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>
                     ))}
+                    {task.updates.length > 0 && (
+                        <>
+                            <dt>Updates</dt>
+                            <dd className="pfile__updates">
+                                {task.updates.map((u) => <div key={u.id}><small>{shortDate(u.date)}</small> {u.text}</div>)}
+                            </dd>
+                        </>
+                    )}
                     {task.notes.length > 0 && (
                         <>
                             <dt>Notes</dt>

@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchProjects, createProject } from '../actions';
 import { useIsComputer } from '../utils/computerOnly';
+import { schedule } from '../utils/projectSchedule';
+import { trackTasks } from '../utils/projectTracking';
 import { site } from '../utils/site';
 
 // "My Projects" in the desktop side panel (Header), as a tree like My
@@ -64,6 +66,15 @@ export default function ProjectsNav({ signedIn, collapsed }) {
     }, [signedIn, isComputer, data, dispatch]);
     useEffect(() => { if (adding && inputRef.current) inputRef.current.focus(); }, [adding]);
 
+    // How many tasks are late in each project (utils/projectTracking.js).
+    const lateIn = useMemo(() => {
+        const counts = new Map();
+        if (!data || !open) return counts;
+        const { late } = trackTasks(data.tasks, schedule(data.tasks, { holidays: data.holidays }), { holidays: data.holidays });
+        data.tasks.forEach((t) => { if (late.has(t.id)) counts.set(t.projectId, (counts.get(t.projectId) || 0) + 1); });
+        return counts;
+    }, [data, open]);
+
     if (!site.projects || !signedIn || !isComputer) return null;
 
     const toggle = () => {
@@ -86,6 +97,11 @@ export default function ProjectsNav({ signedIn, collapsed }) {
         setSaving(false);
     };
     const projects = (data && data.projects) || [];
+    /** A small red number after a project with late tasks. */
+    const lateBadge = (id) => {
+        const n = lateIn.get(id);
+        return n ? <span className="nav-projects__late" title={`${n} late ${n === 1 ? 'task' : 'tasks'}`} aria-label={`${n} late`}>{n}</span> : null;
+    };
 
     return (
         <div className="nav-classrooms nav-projects">
@@ -111,7 +127,7 @@ export default function ProjectsNav({ signedIn, collapsed }) {
                     {projects.map((p) => (
                         <NavLink key={p.id} to={projectPath(p.id)} title={p.name}
                             className={({ isActive }) => `nav-classrooms__room nav-projects__item${isActive && projects.length > 1 ? ' nav-projects__item--open' : ''}`}>
-                            {p.name}
+                            {p.name}{lateBadge(p.id)}
                         </NavLink>
                     ))}
                     {adding ? (
