@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -20,7 +20,7 @@ import { PROGRESS_CHOICES, percentOf, progressLabel } from '../utils/projectTrac
 //
 //   Order cabinets                       Kitchen remodel   ✕
 //   ───────────────────────────────────────────────────────
-//   Task       [Order cabinets              ]
+//   Task       [Order cabinets              ]  ← a long name wraps; the box grows
 //   Who        [Mi|            ]  ← names used before are offered
 //   Waits for  (Pick cabinets ×)  [+ Add ▾]
 //   Starts     (●) When Pick cabinets ends · Nov 30
@@ -135,6 +135,7 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     };
 
     const save = async () => {
+        if (saving) return;
         if (!draft.name.trim()) { setError('Give the task a name.'); return; }
         // Half an hour up to 999 days, kept to the nearest half hour (the server does the same).
         const days = Math.round(daysFrom(draft.amount, draft.unit) * HOURS_A_DAY * 2) / (HOURS_A_DAY * 2);
@@ -194,10 +195,9 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     </label>
                 )}
 
-                <label className="ptw__row">
+                <label className="ptw__row ptw__row--top">
                     <span className="ptw__k">Task</span>
-                    <input ref={nameRef} className="ptw__input ptw__input--wide" value={draft.name} maxLength={200}
-                        placeholder="What needs doing" onChange={(e) => set({ name: e.target.value })} />
+                    <NameField inputRef={nameRef} value={draft.name} onChange={(name) => set({ name })} />
                 </label>
 
                 <div className="ptw__row">
@@ -338,6 +338,42 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
 function listNames(names) {
     if (names.length <= 1) return names.join('');
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The task's name: one line of text that wraps, so a long one is all visible.
+ *
+ * An <input> never wraps, so this is a <textarea> made to behave like one:
+ * Enter saves, and line breaks in pasted text become spaces (the table, Excel
+ * and "Waits for" expect a name with no line breaks of its own).
+ *
+ * A textarea doesn't grow by itself. After each change its height is cleared,
+ * so the browser can measure the text (scrollHeight), then set to that. It's
+ * a layout effect, which runs before the screen is painted: no flicker.
+ */
+function NameField({ inputRef, value, onChange }) {
+    useLayoutEffect(() => {
+        const fit = () => {
+            const box = inputRef.current;
+            if (!box) return;
+            box.style.height = 'auto';
+            // scrollHeight leaves out the border, which the height includes.
+            box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+        };
+        fit();
+        window.addEventListener('resize', fit);     // a narrower window wraps sooner
+        return () => window.removeEventListener('resize', fit);
+    }, [value, inputRef]);
+
+    return (
+        <textarea ref={inputRef} className="ptw__input ptw__input--wide ptw__name" rows={1} value={value} maxLength={200}
+            placeholder="What needs doing"
+            onChange={(e) => onChange(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+            onKeyDown={(e) => {
+                // isComposing: Enter is choosing a suggestion (Japanese, Chinese…), not saving.
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit(); }
+            }} />
+    );
 }
 
 /**

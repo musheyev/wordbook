@@ -5085,6 +5085,8 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__input { font: inherit; font-size: 0.92rem; padding: 5px 9px; border: 1px solid var(--cb-border-strong); border-radius: 7px; background: var(--cb-bg); color: var(--cb-ink); min-width: 0; }
 .ptw__input:focus { outline: none; border-color: var(--cb-accent); box-shadow: 0 0 0 3px #dbe6fd; }
 .ptw__input--wide { flex: 1; }
+/* The task's name wraps; its height is set to fit the text (NameField). */
+.ptw__name { display: block; box-sizing: border-box; padding-block: 6px; line-height: 1.4; resize: none; overflow: hidden; overflow-wrap: anywhere; }
 .ptw__input--days { width: 72px; }
 .ptw__unit { width: auto; padding-right: 4px; }
 .ptw__hint { color: var(--cb-ink-3); font-size: 0.85rem; }
@@ -5102,7 +5104,8 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .ptw__chiplink:hover { text-decoration: underline; }
 .ptw__x { border: none; background: none; cursor: pointer; color: var(--cb-ink-3); font-size: 1rem; line-height: 1; padding: 0 4px; }
 .ptw__x:hover { color: var(--cb-ink); }
-.ptw__addsel { -webkit-appearance: none; appearance: none; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--cb-accent); border: none; background: none; cursor: pointer; padding: 3px 2px; }
+/* A fixed width: a menu is otherwise as wide as its longest choice (a task's name). */
+.ptw__addsel { width: 4em; -webkit-appearance: none; appearance: none; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--cb-accent); border: none; background: none; cursor: pointer; padding: 3px 2px; }
 .ptw__addlink { border: none; background: none; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--cb-accent); padding: 3px 2px; }
 .ptw__addlink i.icon { margin: 0 3px 0 0; }
 .ptw__ripple { margin-top: 8px; background: var(--cb-surface); border-radius: 8px; padding: 8px 11px; font-size: 0.85rem; color: var(--cb-ink-2); line-height: 1.45; }
