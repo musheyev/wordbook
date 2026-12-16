@@ -27,9 +27,11 @@
  * even if the app's date rules change later. Linked notes travel as their
  * titles only: the notes themselves stay private to the account.
  *
- * Files made before progress, updates and plans were added simply lack them,
- * and open as before; an older copy of the app ignores them. So the version
- * stays 1.
+ * A milestone has "milestone": true, and its "starts" and "ends" are the same.
+ *
+ * Files made before progress, updates, plans and milestones were added simply
+ * lack them, and open as before; an older copy of the app ignores them (a
+ * milestone shows as a one-day bar there). So the version stays 1.
  *
  * A file is someone else's text, so reading one (readProjectFile) checks
  * every field and builds clean objects from scratch: anything unknown is
@@ -110,6 +112,7 @@ export function makeProjectFile({ project, color, tasks, groups, placed, holiday
             lines: t.lines || 1,
             done: t.done || null,
             progress: t.progress || 0,
+            milestone: t.milestone === true,
             updates: (t.updates || []).map((u) => ({ date: u.date, text: u.text })),
             order: t.order || 0,
             // Titles only: a note itself stays in its owner's account.
@@ -245,6 +248,7 @@ export function readProjectFile(text) {
             lines: Number.isInteger(t.lines) ? Math.min(5, Math.max(1, t.lines)) : 1,
             done: t.done || null,
             progress: PROGRESS_CHOICES.includes(t.progress) ? t.progress : 0,
+            milestone: t.milestone === true,
             updates: (Array.isArray(t.updates) ? t.updates : [])
                 .filter((u) => u && isDate(u.date) && isText(u.text, 2000) && u.text)
                 .slice(0, MAX_UPDATES)

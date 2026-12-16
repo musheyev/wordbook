@@ -5,13 +5,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
     fetchProjects, createProject, renameProject, deleteProject, saveProjectsLayout,
     createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines, setTaskDone,
-    setTaskProgress, saveProjectPlan,
+    setTaskProgress, setTaskDates, saveProjectPlan,
 } from '../actions';
 import {
     arrangement, toPlaces, moveTask, moveGroup, putInGroup, takeOut, visibleRows,
 } from '../utils/projectArrange';
-import { schedule, span } from '../utils/projectSchedule';
-import { trackTasks, countTracked, percentDone, makePlan, plannedEnd, slipDays } from '../utils/projectTracking';
+import { schedule, span, lengthLabel } from '../utils/projectSchedule';
+import { trackTasks, countTracked, countKinds, percentDone, makePlan, plannedEnd, slipDays } from '../utils/projectTracking';
 import { colorHex, COLOR_CHOICES } from '../utils/projectColors';
 import { projectChartRows } from '../utils/projectRows';
 import { makeProjectFile, projectFileName } from '../utils/projectFile';
@@ -19,6 +19,7 @@ import { ComputerOnly } from '../utils/computerOnly';
 import ProjectGantt, { projectColor, shortDate } from '../components/ProjectGantt';
 import ProjectTaskWindow from '../components/ProjectTaskWindow';
 import ProjectPlanMenu from '../components/ProjectPlanMenu';
+import ProjectZoom, { useProjectZoom } from '../components/ProjectZoom';
 import { TrackChips, PercentBar, SlipDays } from '../components/ProjectTracking';
 import ProjectHolidays from '../components/ProjectHolidays';
 import ProjectsOfflineBar from '../components/ProjectsOfflineBar';
@@ -46,8 +47,13 @@ import requireAuth from '../components/hocs/requireAuth';
 // is done, and, on a project's own page, how far its dates have moved since
 // its saved plan (ProjectPlanMenu). A plan is compared with until that's
 // turned off, remembered on this device like the folds.
+//
+// Dragging a bar saves at once, and a message at the bottom says what changed,
+// with Undo (decided). The zoom (Days, Weeks, Months) is kept per project on
+// this device (components/ProjectZoom.js).
 const FOLDED_KEY = 'projects-folded';
 const NOT_COMPARED_KEY = 'projects-plan-off';
+const UNDO_MS = 10000;                  // how long "… · Undo" stays after a drag
 
 const readList = (key) => {
     try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; }
@@ -96,7 +102,15 @@ function Projects() {
         if (data === null) dispatch(fetchProjects()).catch((err) => setLoadError(err.message));
     }, [data, dispatch]);
     // Another project (or All): close the window and any message.
-    useEffect(() => { setWindowFor(null); setError(''); setPicked(null); }, [projectId]);
+    useEffect(() => { setWindowFor(null); setError(''); setPicked(null); setDragged(null); }, [projectId]);
+    const [zoom, setZoom] = useProjectZoom(projectId || 'all');
+    // The last drag on the chart, for its message: { text, taskId, old (the fields it changed), saved }.
+    const [dragged, setDragged] = useState(null);
+    useEffect(() => {
+        if (!dragged) return undefined;
+        const timer = setTimeout(() => setDragged(null), UNDO_MS);
+        return () => clearTimeout(timer);
+    }, [dragged]);
 
     const projects = data ? data.projects : [];
     const tasks = data ? data.tasks : [];
@@ -179,6 +193,26 @@ function Projects() {
     const onProgress = (task, percent) => {
         setError('');
         dispatch(setTaskProgress(task, percent)).catch((err) => setError(err.message));
+    };
+    // A bar was dragged (components/useBarDrag.js says what it gives).
+    const onDragTask = ({ task, changes, kind, before, dates, moved }) => {
+        setError('');
+        const what = {
+            move: `${task.name} ${task.milestone ? 'is now on' : 'now starts'} ${shortDate(dates.start)}`,
+            size: `${task.name} now takes ${lengthLabel({ ...task, ...changes }, { long: true })}`,
+            link: before && `${task.name} now waits for ${before.name}`,
+        }[kind];
+        const old = Object.fromEntries(Object.keys(changes).map((key) => [key, task[key]]));
+        const saved = dispatch(setTaskDates(task.id, changes));
+        setDragged({ text: `${what}${moved ? ` · ${moved} more moved with it` : ''}`, taskId: task.id, old, saved });
+        saved.catch((err) => { setDragged(null); setError(err.message); });
+    };
+    const undoDrag = async () => {
+        const { taskId, old, saved } = dragged;
+        setDragged(null);
+        // Once the drag itself is saved, so the two can't arrive the wrong way round.
+        try { await saved; } catch (err) { return; }
+        dispatch(setTaskDates(taskId, old)).catch((err) => setError(err.message));
     };
     const setComparing = (on) => setNotCompared((was) => {
         const next = on ? was.filter((id) => id !== projectId) : [...new Set([...was, projectId])];
@@ -292,14 +326,21 @@ function Projects() {
     const whole = span(placed, shownTasks.map((t) => t.id));
     const taskCount = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
     // How many of the tasks shown are done, in green after the task count.
-    const doneCount = shownTasks.filter((t) => t.done).length;
-    const doneNote = doneCount ? <> · <em className="projects-page__done">{doneCount} done</em></> : null;
+    // Milestones are counted apart.
+    const kinds = countKinds(shownTasks);
+    const doneNote = (
+        <>
+            {kinds.done ? <> · <em className="projects-page__done">{kinds.done} done</em></> : null}
+            {kinds.milestones ? ` · ${kinds.milestones} ${kinds.milestones === 1 ? 'milestone' : 'milestones'}` : ''}
+            {kinds.reached ? <> · <em className="projects-page__done">{kinds.reached} reached</em></> : null}
+        </>
+    );
     const tracked = countTracked(tracking, shownTasks.map((t) => t.id));
     // While comparing: the project's end in the plan, and how far it has moved.
     const planEnd = plan && whole ? plannedEnd(plan) : null;
     const meta = projectId
-        ? <>{taskCount(shownTasks.length)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}{planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, holidays)} /></> : null}</>
-        : <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {taskCount(tasks.length)}{doneNote}</>;
+        ? <>{taskCount(kinds.tasks)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}{planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, holidays)} /></> : null}</>
+        : <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {taskCount(kinds.tasks)}{doneNote}</>;
 
     const newTask = () => setWindowFor({ projectId: projectId || projects[0].id, task: null });
 
@@ -338,6 +379,7 @@ function Projects() {
                 {project && <PercentBar percent={percentDone(shownTasks)} />}
                 <TrackChips {...tracked} />
                 <span className="projects-page__grow" />
+                {rows.length > 0 && <ProjectZoom zoom={zoom} onZoom={setZoom} />}
                 {project ? (
                     <>
                         {shownTasks.length > 0 && (
@@ -405,7 +447,15 @@ function Projects() {
                     dragRows={projectId ? dragRows : null} onDrop={projectId ? onDrop : null}
                     onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask} onToggleDone={onToggleDone}
                     onProgress={onProgress} tracking={tracking} plan={plan}
-                    holidays={holidays} pendingIds={pendingIds} />
+                    holidays={holidays} pendingIds={pendingIds} zoom={zoom} chartId={projectId || 'all'}
+                    dragTasks={tasks} onDragTask={onDragTask} />
+            )}
+            {dragged && createPortal(
+                <div className="undo-toast" role="status">
+                    {dragged.text}
+                    <button type="button" onClick={undoDrag}>Undo</button>
+                </div>,
+                document.body,
             )}
 
             {windowFor && (

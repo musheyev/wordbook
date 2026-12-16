@@ -20,13 +20,15 @@
 //   the nearest day. Late says "2 days late" or "at risk", and a late task's
 //   days since its end are pale red. While comparing with a saved plan there
 //   are Plan start, Plan end and Slip too (utils/projectTracking.js).
+// - A milestone is a ◆ in its day's cell, in its colour (red if late), with
+//   nothing under Days or Progress.
 // - A second sheet lists the holidays.
 //
 // ExcelJS builds the file in the browser; this file (and ExcelJS, ~1 MB) is
 // only loaded when someone clicks "Export to Excel".
 import ExcelJS from 'exceljs/dist/exceljs.min.js';
 import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange } from './projectSchedule';
-import { percentOf, percentDone, countTracked, lateLabel, slipDays, slipLabel, groupSlip } from './projectTracking';
+import { percentOf, percentDone, countTracked, countKinds, lateLabel, slipDays, slipLabel, groupSlip } from './projectTracking';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const COLUMNS = [
@@ -180,8 +182,10 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays, t
         if (dates) { putDate('start', dates.start); putDate('end', dates.end); }
         const late = isGroup ? 0 : tracking.late.get(r.task.id) || 0;
         if (isGroup) {
-            put('days', `${r.count} ${r.count === 1 ? 'task' : 'tasks'}`);
             const members = r.memberTasks || [];
+            const kinds = countKinds(members);
+            put('days', [`${kinds.tasks} ${kinds.tasks === 1 ? 'task' : 'tasks'}`,
+                kinds.milestones && `${kinds.milestones} ${kinds.milestones === 1 ? 'milestone' : 'milestones'}`].filter(Boolean).join(', '));
             const done = members.filter((t) => t && t.done).length;
             if (done) put('done', `${done}/${r.count} done`);
             const percent = percentDone(members);
@@ -194,11 +198,11 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays, t
             for (let c = 1; c <= TABLE.length; c += 1) row.getCell(c).fill = GROUP_ROW;
         } else {
             // Days stay a number (1.5) so they can be added up; hours show as typed ("4h").
-            put('days', r.task.unit === 'hours' ? lengthLabel(r.task) : r.task.days);
+            put('days', r.task.unit === 'hours' || r.task.milestone ? lengthLabel(r.task) : r.task.days);
             put('who', r.task.who);
             put('after', (r.task.after || []).map((id) => nameOf.get(id)).filter(Boolean).join(', '));
             putDate('done', r.task.done, '"✓ "mmm d');
-            put('progress', percentOf(r.task) / 100, '0%');
+            if (!r.task.milestone) put('progress', percentOf(r.task) / 100, '0%');
             put('late', late ? lateLabel(late) : tracking.risk.has(r.task.id) ? 'at risk' : '');
             if (late || tracking.risk.has(r.task.id)) row.getCell(at.get('late')).font = { color: { argb: late ? 'FFB91C1C' : 'FFB45309' } };
             const planned = plan ? plan.tasks[r.task.id] : null;
@@ -213,13 +217,19 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays, t
         // The part that's done, in whole days; a done task's bar stays one colour.
         const percent = isGroup || r.task.done ? 0 : percentOf(r.task);
         const doneTo = dates ? barFrom + Math.round(((barTo - barFrom + 1) * percent) / 100) : null;
-        const lateTo = late ? toDay(tracking.today) : null;
+        const milestone = !isGroup && r.task.milestone;
+        const lateTo = late && !milestone ? toDay(tracking.today) : null;
         for (let day = range.first; day <= range.last; day += 1) {
             const cell = row.getCell(col(day));
-            const onBar = dates && day >= barFrom && day <= barTo;
+            const onBar = dates && !milestone && day >= barFrom && day <= barTo;
+            if (milestone && day === barFrom) {
+                cell.value = '◆';
+                cell.font = { size: 13, color: { argb: argb(late ? '#dc2626' : r.color || '#2563eb') } };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            }
             // A group's line is grey unless the group has a colour of its own.
             if (onBar) cell.fill = isGroup ? (r.color ? fill(r.color) : SPAN) : fill(day < doneTo ? darker(r.color || '#2563eb') : r.color || '#2563eb');
-            else if (late && day > barTo && day <= lateTo) cell.fill = LATE;
+            else if (lateTo && day > barTo && day <= lateTo) cell.fill = LATE;
             else if (isOff(day)) cell.fill = SHADE;
             if (onBar || day === today) cell.border = { ...(onBar ? { top: GAP, bottom: GAP } : {}), ...(day === today ? TODAY_LINE : {}) };
         }
@@ -233,7 +243,7 @@ export async function projectWorkbook({ title, rows, folded, placed, holidays, t
 
     // Below the chart: what the shading means.
     const legend = ws.getRow(HEAD_ROWS + rows.length + 2);
-    legend.getCell(1).value = 'Shaded days: weekends and holidays. Red line: today. Darker part of a bar: done. Pale red: late. Exported from My Projects.';
+    legend.getCell(1).value = 'Shaded days: weekends and holidays. Red line: today. Darker part of a bar: done. Pale red: late. ◆: a milestone. Exported from My Projects.';
     legend.getCell(1).font = { italic: true, color: { argb: 'FF99A1AF' } };
 
     // A second sheet: the holidays.

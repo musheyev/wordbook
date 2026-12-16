@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { arrangement } from '../utils/projectArrange';
 import { span, lengthLabel, localDate } from '../utils/projectSchedule';
 import { colorHex } from '../utils/projectColors';
-import { trackTasks, countTracked, percentDone, percentOf, progressLabel, plannedEnd, slipDays, lateLabel } from '../utils/projectTracking';
+import { trackTasks, countTracked, countKinds, percentDone, percentOf, progressLabel, plannedEnd, slipDays, lateLabel } from '../utils/projectTracking';
 import { TrackChips, PercentBar, SlipDays } from '../components/ProjectTracking';
 import { projectChartRows } from '../utils/projectRows';
 import { readProjectFile, fileForChart, FILE_PROJECT_ID, MAX_FILE_BYTES } from '../utils/projectFile';
 import { listOpenedFiles, getOpenedFile, keepOpenedFile, removeOpenedFile } from '../offline/projectFiles';
 import { ComputerOnly } from '../utils/computerOnly';
 import ProjectGantt, { shortDate } from '../components/ProjectGantt';
+import ProjectZoom from '../components/ProjectZoom';
 import Spinner from '../components/Spinner';
 import { OPEN_PATH } from '../components/ProjectsNav';
 
@@ -181,6 +182,7 @@ function FileView({ id }) {
         holidays: file.holidays, ...(file.exportedAt ? { today: localDate(new Date(file.exportedAt)) } : {}),
     }) : null), [chart, file]);
     const [comparing, setComparing] = useState(true);
+    const [zoom, setZoom] = useState('days');
     /** The chart's rows with these groups folded. */
     const buildRows = (fset) => projectChartRows({
         ...lookups, placed: chart.placed, folded: fset, color: colorHex(file.project.color) || '#2563eb',
@@ -230,7 +232,7 @@ function FileView({ id }) {
 
     const planEnd = plan ? plannedEnd(plan) : null;
     const whole = span(chart.placed, chart.tasks.map((t) => t.id));
-    const doneCount = chart.tasks.filter((t) => t.done).length;
+    const kinds = countKinds(chart.tasks);
     const n = chart.tasks.length;
     const g = chart.groups.length;
 
@@ -250,8 +252,10 @@ function FileView({ id }) {
             <div className="projects-page__head">
                 <h1 className="cb-page-title">{file.project.name}</h1>
                 <span className="projects-page__meta">
-                    {n} {n === 1 ? 'task' : 'tasks'}
-                    {doneCount ? <> · <em className="projects-page__done">{doneCount} done</em></> : null}
+                    {kinds.tasks} {kinds.tasks === 1 ? 'task' : 'tasks'}
+                    {kinds.done ? <> · <em className="projects-page__done">{kinds.done} done</em></> : null}
+                    {kinds.milestones ? ` · ${kinds.milestones} ${kinds.milestones === 1 ? 'milestone' : 'milestones'}` : ''}
+                    {kinds.reached ? <> · <em className="projects-page__done">{kinds.reached} reached</em></> : null}
                     {g ? ` · ${g} ${g === 1 ? 'group' : 'groups'}` : ''}
                     {whole ? ` · ends ${shortDate(whole.end)}` : ''}
                     {whole && planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, file.holidays)} /></> : null}
@@ -264,13 +268,15 @@ function FileView({ id }) {
                         <i className="history icon" aria-hidden="true"></i>Compare with plan of {shortDate(file.plan.date)}
                     </button>
                 )}
+                <span className="projects-page__grow" />
+                {n > 0 && <ProjectZoom zoom={zoom} onZoom={setZoom} />}
             </div>
             {error && <div className="cb-sheet__error" role="alert">{error}</div>}
             {rows.length === 0 ? <div className="cb-empty">This project has no tasks.</div> : (
                 <ProjectGantt rows={rows} placed={chart.placed} selectedId={shown ? shown.id : null}
                     onOpenTask={setShown} onToggleGroup={toggleGroup}
                     layout={layout || file.layout} onLayoutChange={setLayout}
-                    tracking={tracking} plan={plan} holidays={file.holidays} />
+                    tracking={tracking} plan={plan} holidays={file.holidays} zoom={zoom} chartId={id} />
             )}
             {shown && (
                 <TaskDetails task={shown} tasks={lookups.taskById} group={shown.group ? lookups.groupById.get(shown.group) : null}
@@ -294,15 +300,15 @@ function TaskDetails({ task, tasks, group, dates, lateDays, onClose }) {
     }, [onClose]);
     const waits = task.after.map((tid) => (tasks.get(tid) || {}).name).filter(Boolean);
     const rows = [
-        ['Dates', dates ? (dates.start === dates.end ? shortDate(dates.start) : `${shortDate(dates.start)} – ${shortDate(dates.end)}`) : ''],
-        ['Takes', lengthLabel(task, { long: true })],
+        [task.milestone ? 'Date' : 'Dates', dates ? (dates.start === dates.end ? shortDate(dates.start) : `${shortDate(dates.start)} – ${shortDate(dates.end)}`) : ''],
+        ['Takes', task.milestone ? '' : lengthLabel(task, { long: true })],
         ['Waits for', waits.join(', ')],
         ['Not before', task.notBefore ? shortDate(task.notBefore) : ''],
         ['Who', task.who],
         ['Group', group ? group.name : ''],
-        ['Progress', task.done ? '' : progressLabel(percentOf(task))],
+        ['Progress', task.done ? '' : task.milestone ? 'Not reached' : progressLabel(percentOf(task))],
         ['Late', lateDays ? `${lateLabel(lateDays)} when exported` : ''],
-        ['Done', task.done ? shortDate(task.done) : ''],
+        [task.milestone ? 'Reached' : 'Done', task.done ? shortDate(task.done) : ''],
     ].filter(([, value]) => value);
     return createPortal(
         <div className="cb-dialog__overlay" onMouseDown={onClose}>

@@ -21,6 +21,7 @@ import { PROGRESS_CHOICES, percentOf, progressLabel } from '../utils/projectTrac
 //   Order cabinets                       Kitchen remodel   ✕
 //   ───────────────────────────────────────────────────────
 //   Task       [Order cabinets              ]  ← a long name wraps; the box grows
+//   Type       [Task|Milestone]
 //   Who        [Mi|            ]  ← names used before are offered
 //   Waits for  (Pick cabinets ×)  [+ Add ▾]
 //   Starts     (●) When Pick cabinets ends · Nov 30
@@ -32,6 +33,10 @@ import { PROGRESS_CHOICES, percentOf, progressLabel } from '../utils/projectTrac
 //   Updates    [What's happening…      ] [Add]    ← saved at once (ProjectTaskUpdates)
 //   If this changes, Install cabinets and Paint move with it.
 //   [Delete task]                          [Cancel] [Save]
+//
+// A milestone (decided) is a moment, like "Handover": a date and no length.
+// Its window has no Takes, "Starts" is called "Date", and Progress is only
+// Not reached or Reached. Turned back into a task, it has the length it had.
 //
 // Nothing but the updates is saved until Save. "Starts" is a date for a task that waits for
 // nothing. One that waits starts when the last thing it waits for ends
@@ -63,7 +68,7 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
             // "Takes" as typed: `amount` in `unit` (4 hours), turned into workdays on Save.
             unit: target.task.unit || 'days', amount: amountOf(target.task),
         }
-        : { name: '', amount: 1, unit: 'days', after: [], start: todayDate(), who: '', notes: [], color: null }));
+        : { name: '', amount: 1, unit: 'days', after: [], start: todayDate(), who: '', notes: [], color: null, milestone: false }));
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [picking, setPicking] = useState(false);
@@ -99,6 +104,13 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
         [withDraft, selfId, holidays, draft.after.length, draft.start, mine],
     );
     const nameOf = (id) => (others.find((t) => t.id === id) || {}).name || '';
+    /** "Order cabinets ends" / "Handover is reached" */
+    const endOf = (id) => {
+        const t = others.find((o) => o.id === id);
+        return t ? `${t.name} ${t.milestone ? 'is reached' : 'ends'}` : 'it ends';
+    };
+    const milestone = !!draft.milestone;
+    const kind = milestone ? 'milestone' : 'task';
     const set = (fields) => setDraft((d) => ({ ...d, ...fields }));
 
     // "Waits for": tasks of this project not chosen yet that wouldn't make a loop.
@@ -114,11 +126,13 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
         ? draft.after.map((id) => ({ id, end: (placed.get(id) || {}).end || '' })).sort((a, b) => b.end.localeCompare(a.end))[0]
         : null;
     // Why a "not before" date isn't the start: what it waits for ends later, or it's a day off.
+    const starts = milestone ? 'is' : 'starts';
     const notBeforeNote = (() => {
-        if (!draft.after.length || !draft.start || !mine) return '';
+        // (A task waiting for nothing says when it ends, under Takes; a milestone has no Takes.)
+        if ((!draft.after.length && !milestone) || !draft.start || !mine) return '';
         const workday = fromDay(nextWorkday(toDay(draft.start), holidaySet(holidays)));
-        if (mine.start > workday) return `${nameOf(lastBefore.id)} ends later, so it starts ${shortDate(mine.start)}.`;
-        if (workday !== draft.start) return `That's not a workday, so it starts ${shortDate(mine.start)}.`;
+        if (mine.start > workday) return `${endOf(lastBefore.id)} later, so it ${starts} ${shortDate(mine.start)}.`;
+        if (workday !== draft.start) return `That's not a workday, so it ${starts} ${shortDate(mine.start)}.`;
         return '';
     })();
     const moving = draft.id ? movesWith(allTasks.filter((t) => t.projectId === projectId), draft.id).map(nameOf) : [];
@@ -136,10 +150,12 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
 
     const save = async () => {
         if (saving) return;
-        if (!draft.name.trim()) { setError('Give the task a name.'); return; }
+        if (!draft.name.trim()) { setError(`Give the ${kind} a name.`); return; }
         // Half an hour up to 999 days, kept to the nearest half hour (the server does the same).
-        const days = Math.round(daysFrom(draft.amount, draft.unit) * HOURS_A_DAY * 2) / (HOURS_A_DAY * 2);
-        if (draft.amount === '' || !Number.isFinite(days) || days <= 0 || days > 999) {
+        let days = Math.round(daysFrom(draft.amount, draft.unit) * HOURS_A_DAY * 2) / (HOURS_A_DAY * 2);
+        // A milestone's length isn't used: keep the one it had, for turning it back into a task.
+        if (milestone && !(days > 0 && days <= 999)) days = (target.task && target.task.days) || 1;
+        if ((draft.amount === '' && !milestone) || !Number.isFinite(days) || days <= 0 || days > 999) {
             setError('A task can take from half an hour to 999 days.');
             return;
         }
@@ -175,9 +191,9 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
     const waiting = allTasks.filter((t) => (t.after || []).includes(draft.id)).map((t) => t.name);
 
     return createPortal(
-        <div className="ptw" role="dialog" aria-label={isNew ? 'New task' : `Task: ${draft.name}`}>
+        <div className="ptw" role="dialog" aria-label={isNew ? `New ${kind}` : `${milestone ? 'Milestone' : 'Task'}: ${draft.name}`}>
             <div className="ptw__head">
-                <b className="ptw__title">{isNew ? 'New task' : (target.task.name || 'Task')}</b>
+                <b className="ptw__title">{isNew ? `New ${kind}` : (target.task.name || 'Task')}</b>
                 <span className="ptw__from">{project ? project.name : ''}</span>
                 <button type="button" className="ptw__close" aria-label="Close" title="Close" onClick={onClose}>
                     <i className="close icon" aria-hidden="true"></i>
@@ -199,6 +215,17 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     <span className="ptw__k">Task</span>
                     <NameField inputRef={nameRef} value={draft.name} onChange={(name) => set({ name })} />
                 </label>
+
+                <div className="ptw__row">
+                    <span className="ptw__k">Type</span>
+                    <span className="ptw__progress" role="group" aria-label="Type">
+                        <button type="button" aria-pressed={!milestone} onClick={() => set({ milestone: false })}>Task</button>
+                        <button type="button" aria-pressed={milestone} onClick={() => set({ milestone: true })}
+                            title="A moment with a date and no length, like “Handover”">
+                            <i className="ptw__diamond" aria-hidden="true"></i>Milestone
+                        </button>
+                    </span>
+                </div>
 
                 <div className="ptw__row">
                     <span className="ptw__k">Who</span>
@@ -224,13 +251,13 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                 </div>
 
                 <div className={`ptw__row${draft.after.length ? ' ptw__row--top' : ''}`}>
-                    <span className="ptw__k">Starts</span>
+                    <span className="ptw__k">{milestone ? 'Date' : 'Starts'}</span>
                     {draft.after.length ? (
-                        <span className="ptw__starts" role="radiogroup" aria-label="Starts">
+                        <span className="ptw__starts" role="radiogroup" aria-label={milestone ? 'Date' : 'Starts'}>
                             <label className="ptw__choice">
                                 <input type="radio" name="ptw-starts" checked={!draft.start} onChange={() => set({ start: null })}
-                                    aria-label={`When ${lastBefore ? nameOf(lastBefore.id) : 'it'} ends`} />
-                                When {lastBefore ? nameOf(lastBefore.id) : 'it'} ends{plain ? ` · ${shortDate(plain.start)}` : ''}
+                                    aria-label={`When ${lastBefore ? endOf(lastBefore.id) : 'it ends'}`} />
+                                When {lastBefore ? endOf(lastBefore.id) : 'it ends'}{plain ? ` · ${shortDate(plain.start)}` : ''}
                             </label>
                             <label className="ptw__choice">
                                 {/* Picking it starts from that same date, so nothing moves until the date is changed. */}
@@ -244,12 +271,15 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                             {notBeforeNote && <span className="ptw__hint">{notBeforeNote}</span>}
                         </span>
                     ) : (
-                        <input type="date" className="ptw__input" value={draft.start || ''} required
-                            onChange={(e) => set({ start: e.target.value })} />
+                        <>
+                            <input type="date" className="ptw__input" value={draft.start || ''} required
+                                aria-label={milestone ? 'Date' : 'Starts'} onChange={(e) => set({ start: e.target.value })} />
+                            {notBeforeNote && <span className="ptw__hint">{notBeforeNote}</span>}
+                        </>
                     )}
                 </div>
 
-                <div className="ptw__row">
+                {!milestone && <div className="ptw__row">
                     <span className="ptw__k">Takes</span>
                     <input type="number" min="0.5" step="any" className="ptw__input ptw__input--days" value={draft.amount}
                         aria-label={`Takes, in ${draft.unit}`}
@@ -261,7 +291,7 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                         <option value="hours">hours</option>
                     </select>
                     <span className="ptw__hint">{mine ? `ends ${shortDate(mine.end)}` : ''}</span>
-                </div>
+                </div>}
 
                 <div className="ptw__row ptw__row--wrap">
                     <span className="ptw__k">Notes</span>
@@ -291,12 +321,15 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                     <div className="ptw__row ptw__row--wrap">
                         <span className="ptw__k">Progress</span>
                         <span className="ptw__progress" role="group" aria-label="Progress">
-                            {PROGRESS_CHOICES.map((p) => (
+                            {milestone && (
+                                <button type="button" aria-pressed={!draft.done} onClick={() => set({ done: null })}>Not reached</button>
+                            )}
+                            {!milestone && PROGRESS_CHOICES.map((p) => (
                                 <button key={p} type="button" aria-pressed={percentOf(draft) === p}
                                     onClick={() => set({ progress: p, done: null })}>{progressLabel(p)}</button>
                             ))}
                             <button type="button" className="ptw__progressdone" aria-pressed={!!draft.done}
-                                onClick={() => set({ done: draft.done ? null : todayDate() })}>✓ Done</button>
+                                onClick={() => set({ done: draft.done ? null : todayDate() })}>✓ {milestone ? 'Reached' : 'Done'}</button>
                         </span>
                         {draft.done && <span className="ptw__hint">{shortDate(draft.done)}</span>}
                     </div>
@@ -312,7 +345,7 @@ export default function ProjectTaskWindow({ target, projects, allTasks, choosePr
                 <div className="ptw__actions">
                     {!isNew && (
                         <button type="button" className="cb-btn cb-btn--ghost ptw__delete" disabled={saving}
-                            onClick={() => setConfirmingDelete(true)}>Delete task</button>
+                            onClick={() => setConfirmingDelete(true)}>Delete {kind}</button>
                     )}
                     <span className="ptw__spacer" />
                     <button type="button" className="cb-btn cb-btn--ghost" onClick={onClose}>Cancel</button>

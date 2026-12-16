@@ -28,6 +28,12 @@
 // dates for all their projects, and those days are skipped too. Every
 // function below takes them as `off`, a Set of day numbers (holidaySet).
 //
+// A milestone ("Handover", `milestone: true`) is a moment, not work: a date
+// and no length. One that waits is reached the day the last thing it waits
+// for ends (decided), or on its "not before" date if that's later. What waits
+// for a milestone goes on from there: after one that has only a date, the
+// next workday, like after a task that ends that day.
+//
 // Dates come and go as "YYYY-MM-DD" strings. Inside, each date is a day
 // number: days since 1 Jan 1970, counted in UTC so time zones and
 // daylight-saving changes can't shift a date by one.
@@ -126,7 +132,7 @@ export function endDay(start, days, off = NO_DAYS_OFF) {
 /**
  * Start and end of every task.
  *
- * @param {Array<{id: string, days: number, after?: string[], start?: string|null}>} tasks
+ * @param {Array<{id: string, days: number, after?: string[], start?: string|null, milestone?: boolean}>} tasks
  *   (`days` may be a fraction: 0.5 is 4 hours)
  *   one project's tasks (or several projects': ids are unique)
  * @param {{today?: string, holidays?: Array}} [options] `today`: the date used
@@ -146,11 +152,24 @@ export function schedule(tasks, { today = todayDate(), holidays = [] } = {}) {
         // Tasks it waits for that exist (a deleted one is skipped) and aren't
         // part of a loop (the server refuses loops; this is only a guard).
         const before = (task.after || []).map((id) => byId.get(id)).filter((t) => t && !working.has(t.id));
+        // The one that ends last (latest day, then latest in that day).
+        const last = before.length
+            ? before.map(place).reduce((a, b) => (b.end * SLOTS + b.endAt > a.end * SLOTS + a.endAt ? b : a))
+            : null;
+        if (task.milestone) {
+            // No length: it starts and ends at one moment. On a date of its
+            // own, that's the end of the day.
+            const own = task.start || !last ? nextWorkday(toDay(task.start || today), off) : null;
+            const placed = last && (own == null || own <= last.end)
+                ? { start: last.end, end: last.end, endAt: last.endAt }
+                : { start: own, end: own, endAt: SLOTS };
+            working.delete(task.id);
+            days.set(task.id, placed);
+            return placed;
+        }
         let start;
         let from = 0;               // half hours of the start day already gone
-        if (before.length) {
-            // The one that ends last (latest day, then latest in that day).
-            const last = before.map(place).reduce((a, b) => (b.end * SLOTS + b.endAt > a.end * SLOTS + a.endAt ? b : a));
+        if (last) {
             if (last.endAt >= SLOTS) start = nextWorkday(last.end + 1, off);   // ended with the day: next workday
             else { start = last.end; from = last.endAt; }                       // ended mid-day: same day, from then
             // "Not before" a later date: wait for that day, from its beginning.
@@ -265,9 +284,10 @@ export const daysFrom = (amount, unit) => (unit === 'hours' ? Number(amount) / H
 
 /**
  * A task's length in words: "4h" / "1.5" (the Days column), or with
- * `long`, "4 hours" / "1.5 days" / "1 day".
+ * `long`, "4 hours" / "1.5 days" / "1 day". A milestone has none: "" / "milestone".
  */
 export function lengthLabel(task, { long = false } = {}) {
+    if (task.milestone) return long ? 'milestone' : '';
     const amount = plain(amountOf(task));
     if (task.unit === 'hours') return long ? `${amount} ${amount === '1' ? 'hour' : 'hours'}` : `${amount}h`;
     return long ? `${amount} ${amount === '1' ? 'day' : 'days'}` : amount;

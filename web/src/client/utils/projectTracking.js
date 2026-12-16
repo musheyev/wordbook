@@ -16,8 +16,11 @@ import { toDay, isWorkday, holidaySet, todayDate } from './projectSchedule.js';
 /** The per cents that can be picked for a task that isn't done. */
 export const PROGRESS_CHOICES = [0, 25, 50, 75];
 
-/** How far along a task is, 0 to 100. Done is 100, whatever was picked before. */
-export const percentOf = (task) => (task.done ? 100 : task.progress || 0);
+/**
+ * How far along a task is, 0 to 100. Done is 100, whatever was picked before.
+ * A milestone is reached (100) or not (0), with nothing in between (decided).
+ */
+export const percentOf = (task) => (task.done ? 100 : task.milestone ? 0 : task.progress || 0);
 
 /** "Not started", "50%", "Done". */
 export const progressLabel = (percent) => (percent >= 100 ? 'Done' : percent > 0 ? `${percent}%` : 'Not started');
@@ -65,6 +68,19 @@ export const countTracked = (tracking, ids) => ({
     risk: ids.filter((id) => tracking.risk.has(id)).length,
 });
 
+/**
+ * What's in a list, in words: { tasks: 6, done: 1, milestones: 2, reached: 1 }.
+ * Milestones are counted apart from tasks.
+ */
+export function countKinds(tasks) {
+    const milestones = tasks.filter((t) => t.milestone);
+    const work = tasks.filter((t) => !t.milestone);
+    return {
+        tasks: work.length, done: work.filter((t) => t.done).length,
+        milestones: milestones.length, reached: milestones.filter((t) => t.done).length,
+    };
+}
+
 /** "2 days late" */
 export const lateLabel = (days) => `${days} ${days === 1 ? 'day' : 'days'} late`;
 
@@ -73,14 +89,16 @@ export const lateLabel = (days) => `${days} ${days === 1 ? 'day' : 'days'} late`
  * (decided), so 10 days of work weigh more than 1:
  *   2 days done + 3 days at 50% + 3 days not started = 3.5 of 8 days = 44%
  * 100 only when every task is done, not when it merely rounds up to it.
+ * Milestones aren't work, so they don't count.
  *
  * @returns {number|null} null when there are no tasks
  */
 export function percentDone(tasks) {
-    const all = tasks.reduce((sum, t) => sum + t.days, 0);
+    const work = tasks.filter((t) => !t.milestone);
+    const all = work.reduce((sum, t) => sum + t.days, 0);
     if (!all) return null;
-    const percent = Math.round(tasks.reduce((sum, t) => sum + t.days * percentOf(t), 0) / all);
-    return percent >= 100 && !tasks.every((t) => t.done) ? 99 : percent;
+    const percent = Math.round(work.reduce((sum, t) => sum + t.days * percentOf(t), 0) / all);
+    return percent >= 100 && !work.every((t) => t.done) ? 99 : percent;
 }
 
 /**

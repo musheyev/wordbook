@@ -5140,6 +5140,55 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg-bar--risk { outline: 2px solid #e08a0b; outline-offset: 1px; }
 .pg-bar__late { position: absolute; top: calc(50% - 9px); height: 18px; box-sizing: border-box; border: 1.5px dashed #dc2626; border-left: none; border-radius: 0 5px 5px 0; background: rgba(220, 38, 38, 0.13); pointer-events: none; z-index: 1; }
 .pg-bar__plan { position: absolute; top: calc(50% + 12px); height: 4px; min-width: 4px; border-radius: 2px; background: #a3acbb; pointer-events: none; z-index: 1; }
+
+/* A milestone: a diamond in the middle of its day, its date beside it. The
+   button is the diamond's box; the <i> inside is the diamond, in its colour. */
+.pg-ms { position: absolute; top: calc(50% - 10px); height: 20px; border: none; background: none; padding: 0; cursor: pointer; z-index: 2; display: flex; align-items: center; justify-content: center; }
+.pg-ms i, .ptw__diamond { display: block; flex: none; width: 12px; height: 12px; transform: rotate(45deg); border-radius: 2px; background: currentColor; }
+.pg-ms:hover i { filter: brightness(1.15); }
+.pg-ms--on i { box-shadow: 0 0 0 3px #bfd3fb; }
+.pg-ms--late { color: #dc2626 !important; }
+.pg-ms--risk i { outline: 2px solid #e08a0b; outline-offset: 1px; }
+.pg-ms--done { opacity: 0.4; }
+.pg-ms__date { position: absolute; top: calc(50% - 8px); line-height: 16px; font-size: 0.75rem; color: var(--cb-ink-2); white-space: nowrap; pointer-events: none; z-index: 2; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+/* The link circle takes the date's place while the row is pointed at. */
+.pg__row:hover .pg-ms.pg-bar--grab + .pg-ms__date { opacity: 0; }
+.ptw__diamond { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin: 0 7px 1px 1px; }
+
+/* Dragging bars (useBarDrag.js). The right end's handle and the link circle
+   show when the row is pointed at. */
+.pg-bar--grab { cursor: grab; touch-action: none; }
+.pg-bar__end { position: absolute; top: calc(50% - 10px); width: 8px; height: 20px; cursor: ew-resize; z-index: 3; touch-action: none; }
+.pg-bar__end::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 2px; width: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(15, 20, 35, 0.35); opacity: 0; }
+.pg-bar__link { position: absolute; top: calc(50% - 8px); width: 16px; height: 16px; cursor: crosshair; z-index: 3; touch-action: none; opacity: 0; }
+.pg-bar__link::after { content: ""; position: absolute; inset: 3px; border: 2px solid var(--cb-accent); border-radius: 50%; background: var(--cb-bg); }
+.pg-bar__link:hover::after { background: var(--cb-accent); }
+.pg__row:hover .pg-bar__end::after, .pg__row:hover .pg-bar__link { opacity: 1; }
+.pg-wrap--bar, .pg-wrap--bar * { user-select: none; }
+.pg-wrap--bar-move, .pg-wrap--bar-move * { cursor: grabbing !important; }
+.pg-wrap--bar-size, .pg-wrap--bar-size * { cursor: ew-resize !important; }
+.pg-wrap--bar-link, .pg-wrap--bar-link * { cursor: crosshair !important; }
+.pg-dragtip { position: absolute; z-index: 8; padding: 2px 8px; border-radius: 6px; background: #1f2430; color: #fff; font-size: 0.78rem; font-weight: 600; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+.pg-dragtip--bar { top: calc(50% - 33px); }
+.pg-dragtip--no { background: #b91c1c; }
+.pg-linkline { position: absolute; top: 0; left: 0; z-index: 7; pointer-events: none; overflow: visible; }
+.pg-linkline line { stroke: var(--cb-accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.pg-linkline circle { fill: var(--cb-accent); }
+.pg__row--linkyes, .pg__row--linkyes .pg__cells { background: var(--cb-accent-weak); }
+.pg__row--linkno, .pg__row--linkno .pg__cells { background: #fdeaea; }
+
+/* The date of a bar that's off to one side; click to scroll to it. Solid and
+   wide enough to cover what still shows of a milestone's own date. */
+.pg-offscreen { position: absolute; z-index: 4; min-width: 56px; height: 18px; padding: 0 5px; border: none; border-radius: 5px; background: var(--cb-bg); color: var(--cb-ink-3); font: inherit; font-size: 0.75rem; line-height: 18px; white-space: nowrap; cursor: pointer; }
+.pg-offscreen:hover { color: var(--cb-accent); background: var(--cb-accent-weak); }
+.pg-gridline--month { background: #dde2ea; }
+
+/* Zoom: Days, Weeks, Months (ProjectZoom.js). */
+.pzoom { display: inline-flex; border: 1px solid var(--cb-border-strong); border-radius: var(--cb-radius-sm); overflow: hidden; }
+.pzoom button { border: none; border-left: 1px solid var(--cb-border); background: var(--cb-bg); padding: 7px 11px; font: inherit; font-size: 0.88rem; color: var(--cb-ink-2); cursor: pointer; }
+.pzoom button:first-child { border-left: none; }
+.pzoom button:hover { background: var(--cb-surface); color: var(--cb-ink); }
+.pzoom button[aria-pressed="true"] { background: var(--cb-accent-weak); color: var(--cb-accent); font-weight: 700; }
 .nav-projects__late { display: inline-block; min-width: 17px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: #fdeaea; color: #b91c1c; font-size: 0.72rem; font-weight: 700; line-height: 17px; text-align: center; }
 
 /* The per cent menu and the updates card: drawn over the page next to the cell. */

@@ -79,6 +79,7 @@ function Floating({ anchor, className, children, onClose, ...rest }) {
 /**
  * A task's per cent. With `onPick`, it's a button that opens the choices:
  * Not started, 25%, 50%, 75%, Done (the same as ticking the task's circle).
+ * A milestone's are Not reached and Reached.
  *
  * @param {{task: object, onPick?: (percent: number) => void}} props
  */
@@ -101,20 +102,22 @@ export function ProgressCell({ task, onPick }) {
         window.addEventListener('keydown', onKey, true);
         return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey, true); };
     }, [open]);
-    const label = percent >= 100 ? 'Done' : `${percent}%`;
+    // A milestone is reached or not: nothing in between.
+    const words = (p) => (!task.milestone ? progressLabel(p) : p >= 100 ? 'Reached' : 'Not reached');
+    const label = task.milestone ? (percent >= 100 ? 'Reached' : '–') : percent >= 100 ? 'Done' : `${percent}%`;
     if (!onPick) return <span className="pg__pcttext">{label}</span>;
     return (
         <>
             <button ref={buttonRef} type="button" className="pg__pct" aria-haspopup="menu" aria-expanded={open}
-                aria-label={`Progress of ${task.name}: ${progressLabel(percent)}`} onClick={() => setOpen(!open)}>
+                aria-label={`Progress of ${task.name}: ${words(percent)}`} onClick={() => setOpen(!open)}>
                 {label}<i className="caret down icon" aria-hidden="true"></i>
             </button>
             {open && (
                 <Floating anchor={buttonRef.current} className="ppick" role="menu" aria-label={`Progress of ${task.name}`} onClose={close}>
-                    {[...PROGRESS_CHOICES, 100].map((p) => (
+                    {(task.milestone ? [0, 100] : [...PROGRESS_CHOICES, 100]).map((p) => (
                         <button key={p} type="button" role="menuitemradio" aria-checked={p === percent}
                             onClick={() => { setOpen(false); if (p !== percent) onPick(p); }}>
-                            <ProgressPie percent={p} />{progressLabel(p)}
+                            <ProgressPie percent={p} />{words(p)}
                         </button>
                     ))}
                 </Floating>

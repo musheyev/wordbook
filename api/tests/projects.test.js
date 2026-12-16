@@ -534,3 +534,21 @@ test("the saved plan: kept on the project, replaced by saving again, deleted", a
 test("the table's layout keeps the new columns", () => {
     assert.deepEqual(projects.cleanLayout({ widths: { update: 220 }, folded: ["progress", "slip"] }).folded, ["progress", "slip"]);
 });
+
+test("a milestone is saved, kept by edits that leave it out and by deleting what it waited for, and can be turned back", async () => {
+    const p = await projects.createProject(USER, { name: "Kitchen" });
+    const a = await projects.createTask(USER, p.id, { name: "Fix last things", days: 3, start: MON });
+    assert.equal(a.milestone, false);
+    const m = await projects.createTask(USER, p.id, { name: "Handover", days: 2, after: [a.id], milestone: true });
+    assert.equal(m.milestone, true);
+    const renamed = await projects.updateTask(USER, p.id, m.id, { name: "Hand over keys", days: 2, after: [a.id] });
+    assert.equal(renamed.milestone, true);
+    const { changed } = await projects.deleteTask(USER, p.id, a.id, { [m.id]: "2026-11-18" });
+    assert.equal(changed[0].milestone, true);
+    assert.equal(changed[0].start, "2026-11-18");
+    const task = await projects.updateTask(USER, p.id, m.id, { ...changed[0], milestone: false });
+    assert.equal(task.milestone, false);
+    assert.equal(task.days, 2, "its length from before is still there");
+    // Only true makes one.
+    assert.equal(projects.cleanTask({ name: "x", days: 1, start: MON, milestone: "yes" }).milestone, false);
+});
