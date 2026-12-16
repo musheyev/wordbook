@@ -43,6 +43,10 @@
 //           group's or project's per cent is worked out in the web app
 //           (utils/projectTracking.js). Kept when the task is marked done,
 //           so unticking brings it back (decided).
+//   milestone true for a moment rather than work ("Handover"): a date and no
+//           length, a diamond on the chart. Left out for an ordinary task.
+//           `days` is still stored (not used), so a milestone turned back
+//           into a task has the length it had.
 //   updates short dated lines about how it's going, [{ id, date, at, text }]
 //           ("Dec 15: waiting on supplier"). They have their own routes: a
 //           save of the task never touches them, so a copy of the task
@@ -170,7 +174,7 @@ function cleanName(name, what) {
  * Checks a task as sent by the web app and returns the fields to store.
  * Pure (no database), so it can be tested on its own.
  *
- * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines?, done?, progress? }
+ * @param {object} input { name, days, after, start, who, notes, order, color?, unit?, lines?, done?, progress?, milestone? }
  * @returns {{name: string, days: number, after: string[], start: string|null,
  *            who: string, notes: Array<{type: string, id: string}>, order: number}}
  */
@@ -241,6 +245,8 @@ function cleanTask(input) {
         if (!PROGRESS.includes(progress)) throw new ProjectError(400, "Progress can be 0, 25, 50 or 75 per cent, or done.");
         task.progress = progress;
     }
+    // A milestone. Left out (an older copy of the app): kept as it was.
+    if ("milestone" in body) task.milestone = body.milestone === true;
     return task;
 }
 
@@ -316,6 +322,7 @@ const taskOut = (row) => ({
     lines: row.lines || 1,
     done: row.done || null,
     progress: row.progress || 0,
+    milestone: row.milestone === true,
     updates: row.updates || [],
 });
 
@@ -469,6 +476,7 @@ async function putTask(userName, projectId, taskId, fields, createdAt) {
     if (!(row.lines > 1)) delete row.lines;
     if (!row.done) delete row.done;
     if (!row.progress) delete row.progress;
+    if (!row.milestone) delete row.milestone;
     if (!(row.updates || []).length) delete row.updates;
     await db().put({ TableName: TABLE, Item: row }).promise();
     return row;
@@ -513,6 +521,7 @@ async function updateTask(userName, projectId, taskId, body) {
     if (!("lines" in fields)) fields.lines = old.lines || 1;
     if (!("done" in fields)) fields.done = old.done || null;
     if (!("progress" in fields)) fields.progress = old.progress || 0;
+    if (!("milestone" in fields)) fields.milestone = old.milestone === true;
     // Updates only change through their own routes.
     fields.updates = old.updates || [];
     const saved = taskOut(await putTask(userName, projectId, taskId, fields, old.created_at));

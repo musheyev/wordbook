@@ -131,3 +131,13 @@ test('a file from before progress, updates and plans still opens; odd values are
     assert.equal(clean.plan, null);
     assert.equal(readProjectFile(JSON.stringify({ ...old, plan: { date: '2026-11-01', tasks: { t1: { start: '2026-11-09', end: '2026-11-13' } } } })).plan.tasks.constructor, undefined);
 });
+
+test('milestones go along; a file from before them has only tasks', () => {
+    const read = readProjectFile(JSON.stringify(make({ tasks: [tasks[0], { ...tasks[1], milestone: true }] })));
+    assert.deepEqual(read.tasks.map((t) => t.milestone), [false, true]);
+    assert.equal(fileForChart(read).tasks[1].milestone, true);
+    const old = make();
+    old.tasks.forEach((t) => { delete t.milestone; });
+    old.tasks[0].milestone = 'yes';
+    assert.deepEqual(readProjectFile(JSON.stringify(old)).tasks.map((t) => t.milestone), [false, false]);
+});

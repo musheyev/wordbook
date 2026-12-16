@@ -1967,6 +1967,8 @@ export const saveTask = (projectId, task) => async (dispatch, getState, api) => 
     ...('done' in task ? { done: task.done || null } : {}),
     // How far along (0, 25, 50 or 75). Its updates have their own calls, below.
     ...('progress' in task ? { progress: task.progress || 0 } : {}),
+    // A date with no length (a diamond on the chart).
+    ...('milestone' in task ? { milestone: task.milestone === true } : {}),
   };
   const keepTitles = (saved) => ({ ...saved, notes: saved.notes.map((n) => (task.notes || []).find((m) => m.type === n.type && m.id === n.id) || n) });
   return onlineOrQueued(async () => {
@@ -2011,6 +2013,17 @@ export const changeTask = (task, changes) => async (dispatch) => {
     dispatch({ type: TASKS_SAVED, payload: [task] });
     throw err;
   }
+};
+
+/**
+ * Dates changed by dragging on the chart, or put back by Undo: some of
+ * { start, after, days, unit } (worked out in utils/projectDrag.js). Applied
+ * to the task as it is now, so Undo only puts back what the drag changed.
+ */
+export const setTaskDates = (taskId, changes) => (dispatch, getState) => {
+  const task = getState().projects.tasks.find((t) => t.id === taskId);
+  if (!task) return Promise.reject(new Error("That task wasn't found."));
+  return dispatch(changeTask(task, changes));
 };
 
 /** Make a task's row on the chart `lines` lines tall (components/ProjectGantt.js). */

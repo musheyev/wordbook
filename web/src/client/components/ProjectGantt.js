@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange } from '../utils/projectSchedule';
+import { toDay, fromDay, weekday, todayDate, lengthLabel, chartRange, span } from '../utils/projectSchedule';
 import { percentOf, percentDone, countTracked, groupSlip, lateLabel } from '../utils/projectTracking';
 import { placeFromRows } from '../utils/projectArrange';
 import { projectColor } from '../utils/projectColors';
 import GripIcon from './GripIcon';
 import ColorSwatches from './ColorSwatches';
+import useBarDrag from './useBarDrag';
 import { TrackChips, TaskChip, ProgressCell, SlipText, SlipDays, UpdateCell } from './ProjectTracking';
 
 // The Gantt chart of My Projects (pages/ProjectsPage.js): a table of tasks on
@@ -77,6 +78,22 @@ import { TrackChips, TaskChip, ProgressCell, SlipText, SlipDays, UpdateCell } fr
 //   the plan had it, and the Slip column.
 // - The Slip column shows only while comparing, and Latest update only once
 //   a task has one: empty columns would just take room from the timeline.
+//
+// Milestones (decided): a date with no length, drawn as a diamond in the
+// middle of its day with its date beside it; red once its day has passed and
+// it isn't reached.
+//
+// Zoom (decided; components/ProjectZoom.js): Days is the chart as described
+// above. Weeks and Months make a day WEEK_DAY or MONTH_DAY wide, and the
+// chart runs on to the right until it fills the window. In Months weekends
+// aren't shaded and only the months have lines: they'd be a blur.
+//
+// Dragging bars (decided; components/useBarDrag.js): drag a bar to move it,
+// its right end to change its length, or the circle after it onto another
+// task, which then waits for it.
+//
+// A task whose bar is off to one side of the window shows its date there
+// with an arrow (OffscreenDates); click that to scroll to the bar.
 
 const ROW_H = 38;                       // a one-line row
 const LINE_H = 20;                      // each extra line of a taller task row
@@ -86,6 +103,10 @@ export const rowHeight = (lines) => ROW_H + (Math.min(MAX_LINES, Math.max(1, Mat
 const HEAD_H = 46;
 const MIN_DAY = 14;      // narrowest a day gets before the chart scrolls instead
 const MAX_DAY = 36;
+const WEEK_DAY = 9;      // a day's width in Weeks
+const MONTH_DAY = 4;     // and in Months
+const DIAMOND = 8;       // half a milestone's width
+const MS_DATE_GAP = 11;  // from the diamond to its date: past where an arrow turns
 
 /** The table's columns, with the widths they have until resized. */
 const COLUMNS = [
@@ -227,11 +248,16 @@ function useWidth(ref) {
  *   without it, the Progress column only shows
  * @param {{late: Map, risk: Set, today: string}} props.tracking what's late and at risk (projectTracking.trackTasks)
  * @param {{date: string, tasks: object}} [props.plan] the saved plan to compare with
+ * @param {'days'|'weeks'|'months'} [props.zoom]
+ * @param {string} [props.chartId] which chart this is (a project's id, "all"): a
+ *   different one opens at today, the same one stays where it was scrolled to
+ * @param {Array} [props.dragTasks] every task, folded ones too; with `onDragTask`, bars can be dragged
+ * @param {Function} [props.onDragTask] a bar was dragged (useBarDrag says what it's given)
  */
 export default function ProjectGantt({
-    rows, placed, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
+    rows, placed: placedNow, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
     selection, dragRows, onDrop, onGroupAction, onResizeTask, onToggleDone, onProgress,
-    tracking, plan, holidays = [], pendingIds,
+    tracking: trackingNow, plan, holidays = [], pendingIds, zoom = 'days', chartId = '', dragTasks, onDragTask,
 }) {
     const boxRef = useRef(null);
     const boxWidth = useWidth(boxRef);
@@ -248,6 +274,14 @@ export default function ProjectGantt({
         boxWidth ? boxWidth - MIN_TIMELINE - (selecting ? TICK_W : 0) : Infinity, opened);
     const tableW = cols.reduce((sum, c) => sum + c.w, 0) + (selecting ? TICK_W : 0);
     const bodyRef = useRef(null);
+    const canDragBars = !!(dragTasks && onDragTask) && !selecting;
+    const bars = useBarDrag({
+        boxRef, bodyRef, tasks: canDragBars ? dragTasks : null, placed: placedNow, holidays, lockedId: selectedId, onDragTask,
+    });
+    const barDrag = bars.drag;
+    // While a bar is dragged, everything is drawn with the dates it would have.
+    const placed = barDrag ? barDrag.placed : placedNow;
+    const tracking = barDrag ? barDrag.tracking : trackingNow;
     // A task or group being dragged: { item, gap, into, inside, y }.
     const [moving, setMoving] = useState(null);
     // The group whose ⋯ menu is open.
@@ -376,12 +410,23 @@ export default function ProjectGantt({
     const toggleTable = () => change({ tableFolded: !saved.tableFolded });
 
     // The plan's dates count too, so its grey bars fit on the chart.
-    const range = useMemo(() => chartRange([
-        ...placed.values(),
-        ...(plan ? [...placed.keys()].map((id) => plan.tasks[id]).filter(Boolean) : []),
-    ], today), [placed, plan, today]);
+    const natural = useMemo(() => chartRange([
+        ...placedNow.values(),
+        ...(plan ? [...placedNow.keys()].map((id) => plan.tasks[id]).filter(Boolean) : []),
+    ], today), [placedNow, plan, today]);
     const room = Math.max(0, boxWidth - tableW - 2);
-    const dayW = Math.max(MIN_DAY, Math.min(MAX_DAY, room ? room / range.count : MIN_DAY));
+    const scale = () => {
+        if (zoom === 'days') return { range: natural, dayW: Math.max(MIN_DAY, Math.min(MAX_DAY, room ? room / natural.count : MIN_DAY)) };
+        const w = zoom === 'weeks' ? WEEK_DAY : MONTH_DAY;
+        const count = Math.max(natural.count, Math.ceil(room / w));
+        return { range: { first: natural.first, last: natural.first + count - 1, count }, dayW: w };
+    };
+    /** While a bar is dragged: the scale it had, longer if the dates now need it. */
+    const dragScale = () => {
+        const last = Math.max(barDrag.range.last, ...[...placed.values()].map((d) => toDay(d.end) + 10));
+        return { range: { ...barDrag.range, last, count: last - barDrag.range.first + 1 }, dayW: barDrag.dayW };
+    };
+    const { range, dayW } = barDrag ? dragScale() : scale();
     const timelineW = Math.round(range.count * dayW);
     // A group's name has the room of the columns before Progress; its own per
     // cent and slip then line up under those headers.
@@ -389,6 +434,21 @@ export default function ProjectGantt({
     const groupCols = progressAt < 0 ? [] : cols.slice(progressAt);
     const groupNameW = tableW - groupCols.reduce((sum, c) => sum + c.w, 0);
     const x = (date) => (toDay(date) - range.first) * dayW;
+    /** Where a task's bar (or diamond) begins and ends, across the timeline. */
+    const edges = (task, dates) => {
+        if (!task.milestone) return { from: x(dates.start), to: Math.max(x(dates.start) + 4, x(dates.end) + dayW) };
+        const middle = x(dates.start) + dayW / 2;
+        return { from: middle - DIAMOND, to: middle + DIAMOND };
+    };
+    // For the drag: the scale, and which task's row is at a height (none for a group's).
+    bars.chart.current = {
+        range, dayW, tableW,
+        rowAt: (y) => {
+            if (y < 0 || y >= bodyH) return null;
+            const r = rows[rowAt(y).index];
+            return r && r.kind === 'task' ? r.task : null;
+        },
+    };
 
     // Holidays (all projects): skipped like weekends, shaded like them, and
     // marked on the dates row with their name on hover.
@@ -402,22 +462,27 @@ export default function ProjectGantt({
         const dom = Number(date.slice(8));
         // The first day's month is named too, unless that month ends within a
         // few days (its name would run into the next month's).
-        const monthEndsSoon = i === 0 && fromDay(day + 5).slice(5, 7) !== date.slice(5, 7);
+        const monthEndsSoon = i === 0 && fromDay(day + Math.max(5, Math.ceil(44 / dayW))).slice(5, 7) !== date.slice(5, 7);
         if (dom === 1 || (i === 0 && !monthEndsSoon)) {
             const year = date.slice(0, 4) !== fromDay(today).slice(0, 4) ? ` ${date.slice(0, 4)}` : '';
             marks.push(<span key={`m${i}`} className="pg-scale__month" style={{ left: i * dayW + 3 }}>{MONTHS[Number(date.slice(5, 7)) - 1]}{year}</span>);
         }
-        if (weekday(day) === 1) marks.push(<span key={`w${i}`} className="pg-scale__week" style={{ left: i * dayW + 3 }}>{dom}</span>);
+        if (weekday(day) === 1 && zoom !== 'months') marks.push(<span key={`w${i}`} className="pg-scale__week" style={{ left: i * dayW + 3 }}>{dom}</span>);
         if (holidayMarks.has(day)) {
             marks.push(<span key={`h${i}`} className="pg-scale__holiday" title={`${holidayMarks.get(day)} (${shortDate(date)})`} style={{ left: i * dayW, width: Math.max(dayW, 4) }} />);
         }
     }
 
-    // Shading for weekends and holidays, and a line at each Monday.
+    // Shading for weekends and holidays, and a line at each Monday (in
+    // Months: no shading, and a line at each 1st).
     const holidayOn = holidayMarks;
     const backdrop = [];
     for (let i = 0; i < range.count; i += 1) {
         const wd = weekday(range.first + i);
+        if (zoom === 'months') {
+            if (i > 0 && fromDay(range.first + i).endsWith('-01')) backdrop.push(<div key={`gl${i}`} className="pg-gridline pg-gridline--month" style={{ left: i * dayW }} />);
+            continue;
+        }
         if (wd === 6) backdrop.push(<div key={`we${i}`} className="pg-weekend" style={{ left: i * dayW, width: dayW * 2 }} />);
         if (holidayOn.has(range.first + i) && wd !== 0 && wd !== 6) {
             backdrop.push(<div key={`ho${i}`} className="pg-weekend pg-holiday" title={`${holidayOn.get(range.first + i)} (${shortDate(fromDay(range.first + i))})`}
@@ -452,8 +517,10 @@ export default function ProjectGantt({
             const key = `${j}>${i}`;
             if (drawn.has(key)) return;
             drawn.add(key);
-            const xe = x(a.end) + dayW;
-            const xs = x(b.start);
+            const beforeTask = taskById.get(beforeId);
+            // A folded group's row has only its line: no diamonds to stop at.
+            const xe = rows[j].kind === 'task' && beforeTask ? edges(beforeTask, a).to : x(a.end) + dayW;
+            const xs = rows[i].kind === 'task' ? edges(task, b).from : x(b.start);
             const y1 = tops[j] + heights[j] / 2;
             const y2 = tops[i] + heights[i] / 2;
             // The jog back left runs along the edge of the waiting task's row.
@@ -466,15 +533,32 @@ export default function ProjectGantt({
 
     const todayX = (today - range.first) * dayW;
 
-    // When the chart scrolls, open it at today (2 days before it on the left),
-    // once per chart: not on every resize, and not after the user has scrolled.
-    const openedAt = useRef(null);
-    useEffect(() => {
+    // Where the chart is scrolled to.
+    // - A chart just opened: today, with 2 days before it on the left.
+    // - Zoomed: today again if it was showing, else the same day in the middle.
+    // - Its first day changed (a task was moved earlier, say): the same days
+    //   stay where they are.
+    // Not on every resize, and not after the user has scrolled.
+    const shownAt = useRef(null);       // { chartId, zoom, first, dayW, scroll } as last drawn
+    const viewW = Math.max(0, boxWidth - tableW);
+    useLayoutEffect(() => {
         const box = boxRef.current;
-        if (!box || !boxWidth || openedAt.current === range.first) return;
-        openedAt.current = range.first;
-        if (box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, (today - range.first - 2) * dayW);
-    }, [range.first, today, dayW, boxWidth]);
+        if (!box || !boxWidth || barDrag) return;
+        const was = shownAt.current;
+        const atToday = Math.max(0, (today - range.first - 2) * dayW);
+        if (!was || was.chartId !== chartId) box.scrollLeft = atToday;
+        else if (was.zoom !== zoom) {
+            const todayWas = (today - was.first) * was.dayW - was.scroll;
+            const middle = was.first + (was.scroll + viewW / 2) / was.dayW;
+            box.scrollLeft = todayWas >= 0 && todayWas <= viewW ? atToday : (middle - range.first) * dayW - viewW / 2;
+        } else if (was.first !== range.first) box.scrollLeft = was.scroll + (was.first - range.first) * dayW;
+        shownAt.current = { chartId, zoom, first: range.first, dayW, scroll: box.scrollLeft };
+    }, [chartId, zoom, range.first, today, dayW, boxWidth, viewW, barDrag]);
+    // How far it's scrolled, kept as it happens (a narrower chart loses its place before the effect above runs).
+    const keepScroll = () => { if (shownAt.current && boxRef.current) shownAt.current.scroll = boxRef.current.scrollLeft; };
+
+    /** A group's whole span; worked out again while a bar is dragged. */
+    const spanOf = (r) => (barDrag ? span(placed, r.members || []) : r.span);
 
     /** What a group's row shows under Progress and Slip. */
     const groupCell = (key, r) => {
@@ -483,15 +567,35 @@ export default function ProjectGantt({
             return percent == null ? null : <span title="Worked out from its tasks; longer tasks count more">{percent}%</span>;
         }
         if (key === 'slip' && plan) {
-            const days = groupSlip(plan, r.members || [], r.span, holidays);
+            const days = groupSlip(plan, r.members || [], spanOf(r), holidays);
             return days == null ? null : <SlipDays days={days} title="How far the end of its last task has moved" />;
         }
         return null;
     };
 
+    /** While linking: a dashed line from the bar's circle to the pointer, and what dropping it would do. */
+    const linkLine = () => {
+        const i = rowOf.get(barDrag.id);
+        const task = taskById.get(barDrag.id);
+        const body = bodyRef.current.getBoundingClientRect();
+        const from = { x: tableW + edges(task, placedNow.get(task.id)).to + 8, y: tops[i] + heights[i] / 2 };
+        const to = { x: barDrag.pointer.x - body.left, y: barDrag.pointer.y - body.top };
+        const { target, problem } = barDrag;
+        const words = !target ? 'Drop it on the task that should wait' : problem || `${target.name} will wait for this`;
+        return (
+            <>
+                <svg className="pg-linkline" width={tableW + timelineW} height={bodyH} aria-hidden="true">
+                    <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+                    <circle cx={to.x} cy={to.y} r="4" />
+                </svg>
+                <span className={`pg-dragtip${target && problem ? ' pg-dragtip--no' : ''}`} style={{ left: to.x + 14, top: to.y + 12 }}>{words}</span>
+            </>
+        );
+    };
+
     return (
-        <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}${sizing ? ' pg-wrap--sizing' : ''}`}>
-        <div className="pg" ref={boxRef}>
+        <div className={`pg-wrap${drag ? ' pg-wrap--dragging' : ''}${sizing ? ' pg-wrap--sizing' : ''}${barDrag ? ` pg-wrap--bar pg-wrap--bar-${barDrag.kind}` : ''}`}>
+        <div className="pg" ref={boxRef} onScroll={keepScroll}>
             <div className="pg__inner" style={{ width: tableW + timelineW }}>
                 <div className="pg__head" style={{ height: HEAD_H }}>
                     <div className="pg__cells pg__cells--head" style={{ width: tableW }}>
@@ -565,10 +669,7 @@ export default function ProjectGantt({
                                 )}
                             </div>
                             <div className="pg__track" style={{ width: timelineW }}>
-                                {r.span && (
-                                    <div className="pg-bar pg-bar--span" title={`${r.name}: ${shortDate(r.span.start)} – ${shortDate(r.span.end)}`}
-                                        style={{ left: x(r.span.start), width: x(r.span.end) + dayW - x(r.span.start), ...(r.color ? { background: r.color } : {}) }} />
-                                )}
+                                <GroupSpan name={r.name} dates={spanOf(r)} x={x} dayW={dayW} color={r.color} />
                             </div>
                         </div>
                     ) : (
@@ -582,7 +683,11 @@ export default function ProjectGantt({
                             onSize={canSize ? startSize(r.task) : null} onResetSize={canSize ? resetSize(r.task) : null}
                             onDone={onToggleDone ? (done) => onToggleDone(r.task, done) : null}
                             onProgress={onProgress && !selecting ? (percent) => onProgress(r.task, percent) : null}
-                            tracking={tracking} plan={plan} holidays={holidays} />
+                            tracking={tracking} plan={plan} holidays={holidays}
+                            edges={edges} bars={canDragBars && r.task.id !== selectedId ? bars : null}
+                            dragging={barDrag && barDrag.id === r.task.id ? barDrag : null}
+                            linkTo={barDrag && barDrag.kind === 'link' && barDrag.target && barDrag.target.id === r.task.id && barDrag.target.id !== barDrag.id
+                                ? (barDrag.problem ? 'no' : 'yes') : ''} />
                     )))}
 
                     {/* Where a dragged task or group will land. */}
@@ -605,9 +710,21 @@ export default function ProjectGantt({
                             {arrows}
                         </svg>
                     </div>
+                    {barDrag && barDrag.kind === 'link' && linkLine()}
                 </div>
             </div>
         </div>
+            {timelineW > viewW && boxWidth > 0 && !barDrag && (
+                <OffscreenDates boxRef={boxRef} tableW={tableW} viewW={viewW} top={HEAD_H + 1}
+                    items={rows.flatMap((r, i) => {
+                        const dates = r.kind === 'task' ? placed.get(r.task.id) : null;
+                        if (!dates) return [];
+                        const at = edges(r.task, dates);
+                        // A late task's red stretch, up to today, counts as part of its bar.
+                        const to = tracking.late.has(r.task.id) && !r.task.milestone ? Math.max(at.to, x(tracking.today) + dayW) : at.to;
+                        return [{ id: r.task.id, name: r.task.name, from: at.from, to, dates, top: tops[i], height: heights[i] }];
+                    })} />
+            )}
             {/* The line between the table and the timeline. It's outside the
                 part that scrolls, so it stays at the table's edge. */}
             <div className="pg-divider" style={{ left: tableW }}>
@@ -627,9 +744,12 @@ export default function ProjectGantt({
  * One task: its cells in the table, its bar on the timeline. Click either to
  * open it. `height` and `lines`: how tall it is (in pixels, and in lines of
  * its name); `onSize` / `onResetSize` handle its bottom edge, when it can be resized.
+ * `bars` (useBarDrag): its bar can be dragged; `dragging`: it's being dragged
+ * now; `linkTo`: a link is held over this row and can ("yes") or can't ("no") be dropped.
  */
 function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending,
-    height, lines, sizing, onSize, onResetSize, onDone, onProgress, tracking, plan, holidays }) {
+    height, lines, sizing, onSize, onResetSize, onDone, onProgress, tracking, plan, holidays,
+    edges, bars, dragging, linkTo }) {
     const { task, color, level = 0 } = row;
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
@@ -639,13 +759,20 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
     const lateDays = tracking.late.get(task.id);
     const risk = tracking.risk.has(task.id);
     const planned = plan ? plan.tasks[task.id] : null;
+    const { milestone } = task;
+    const doneWord = milestone ? 'reached' : 'done';
+    const when = dates && (dates.start === dates.end ? shortDate(dates.start) : `${shortDate(dates.start)} – ${shortDate(dates.end)}`);
+    const at = dates ? edges(task, dates) : null;
+    // A click opens the task; letting go after a drag isn't one.
+    const openBar = () => { if (!bars || !bars.wasDrag()) open(); };
+    const grab = (kind) => (bars ? bars.start(kind, task) : undefined);
     const label = dates
-        ? `${task.name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}, ${lengthLabel(task, { long: true })}${done ? `, done ${shortDate(task.done)}` : percent ? `, ${percent}% done` : ''}${lateDays ? `, ${lateLabel(lateDays)}` : risk ? ', at risk: it waits for a late task' : ''}`
+        ? `${task.name}: ${when}, ${lengthLabel(task, { long: true })}${done ? `, ${doneWord} ${shortDate(task.done)}` : percent ? `, ${percent}% done` : ''}${lateDays ? `, ${lateLabel(lateDays)}` : risk ? ', at risk: it waits for a late task' : ''}`
         : task.name;
     // The name moves right to make room for the done circle.
     const nameIndent = indentOf(level) + (onDone ? DONE_W : 0);
     return (
-        <div className={`pg__row${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}${done ? ' pg__row--done' : ''}`} style={{ height }}>
+        <div className={`pg__row${linkTo ? ` pg__row--link${linkTo}` : ''}${selected || picked ? ' pg__row--on' : ''}${moving ? ' pg__row--moving' : ''}${done ? ' pg__row--done' : ''}`} style={{ height }}>
             {/* While its edge is dragged, above the rows below (the blue line sits on the edge). */}
             <div className={`pg__cells${sizing ? ' pg__cells--menu' : ''}`} style={{ width: tableW }}>
                 {selection && (
@@ -665,8 +792,8 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                     <button type="button" className={`pg__done${done ? ' is-done' : percent ? ' is-partly' : ''}`} disabled={!!selection}
                         style={{ left: (selection ? TICK_W : 0) + indentOf(level) - 4, '--pct': `${percent}%` }}
                         onClick={() => onDone(!done)} aria-pressed={done}
-                        aria-label={done ? `${task.name}: done. Mark not done` : `Mark ${task.name} done`}
-                        title={done ? `Done ${shortDate(task.done)} · click to undo` : percent ? `${percent}% · click to mark done` : 'Mark done'}>
+                        aria-label={done ? `${task.name}: ${doneWord}. Mark not ${doneWord}` : `Mark ${task.name} ${doneWord}`}
+                        title={done ? `${milestone ? 'Reached' : 'Done'} ${shortDate(task.done)} · click to undo` : percent ? `${percent}% · click to mark done` : `Mark ${doneWord}`}>
                         {done && <span aria-hidden="true">✓</span>}
                     </button>
                 )}
@@ -725,20 +852,95 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                 {dates && planned && (
                     <span className="pg-bar__plan" style={{ left: x(planned.start), width: x(planned.end) + dayW - x(planned.start) }} aria-hidden="true" />
                 )}
-                {dates && (
-                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}${done ? ' pg-bar--done' : ''}${risk ? ' pg-bar--risk' : ''}`} onClick={open} title={label} aria-label={label}
-                        style={{ left: x(dates.start), width: x(dates.end) + dayW - x(dates.start), background: color }}>
+                {dates && !milestone && (
+                    <button type="button" className={`pg-bar${selected ? ' pg-bar--on' : ''}${done ? ' pg-bar--done' : ''}${risk ? ' pg-bar--risk' : ''}${bars ? ' pg-bar--grab' : ''}`}
+                        onClick={openBar} onPointerDown={grab('move')} title={label} aria-label={label}
+                        style={{ left: at.from, width: at.to - at.from, background: color }}>
                         {!done && percent > 0 && <span className="pg-bar__fill" style={{ width: `${percent}%` }} />}
                     </button>
                 )}
-                {/* Late: from its end to today. */}
-                {dates && lateDays > 0 && (
+                {dates && milestone && (
+                    <>
+                        <button type="button" className={`pg-ms${selected ? ' pg-ms--on' : ''}${done ? ' pg-ms--done' : lateDays ? ' pg-ms--late' : ''}${risk ? ' pg-ms--risk' : ''}${bars ? ' pg-bar--grab' : ''}`}
+                            onClick={openBar} onPointerDown={grab('move')} title={label} aria-label={label}
+                            style={{ left: at.from, width: at.to - at.from, color }}>
+                            <i aria-hidden="true"></i>
+                        </button>
+                        <span className="pg-ms__date" style={{ left: at.to + (done ? 20 : MS_DATE_GAP) }} aria-hidden="true">{shortDate(dates.start)}</span>
+                    </>
+                )}
+                {/* The bar's right end and the circle after it (useBarDrag). The end's
+                    handle is inside a wide bar and just after a narrow one, which keeps
+                    all of itself for moving. */}
+                {dates && bars && (
+                    <>
+                        {!milestone && (
+                            <span className="pg-bar__end" style={{ left: at.to - (at.to - at.from >= 18 ? 7 : 0) }} onPointerDown={grab('size')}
+                                title="Drag to change how long it takes" />
+                        )}
+                        <span className="pg-bar__link" style={{ left: at.to + (done ? 20 : 8) }} onPointerDown={grab('link')}
+                            title="Drag to a task that should wait for this one" />
+                    </>
+                )}
+                {dragging && dragging.kind !== 'link' && (
+                    <span className="pg-dragtip pg-dragtip--bar" style={{ left: at.from }}>
+                        {when}{dragging.kind === 'size' ? ` · ${lengthLabel({ ...task, ...dragging.changes }, { long: true })}` : ''}
+                    </span>
+                )}
+                {/* Late: from its end to today (a milestone turns red instead). */}
+                {dates && !milestone && lateDays > 0 && (
                     <span className="pg-bar__late" style={{ left: x(dates.end) + dayW, width: x(tracking.today) - x(dates.end) }} aria-hidden="true" />
                 )}
-                {dates && done && <span className="pg-bar__done" style={{ left: x(dates.end) + dayW + 4 }} aria-hidden="true">✓</span>}
+                {dates && done && <span className="pg-bar__done" style={{ left: at.to + 4 }} aria-hidden="true">✓</span>}
             </div>
         </div>
     );
+}
+
+/** The dark line of a group's (or project's) whole span. */
+function GroupSpan({ name, dates, x, dayW, color }) {
+    if (!dates) return null;
+    return (
+        <div className="pg-bar pg-bar--span" title={`${name}: ${shortDate(dates.start)} – ${shortDate(dates.end)}`}
+            style={{ left: x(dates.start), width: x(dates.end) + dayW - x(dates.start), ...(color ? { background: color } : {}) }} />
+    );
+}
+
+/**
+ * Dates at the sides of the timeline, for tasks whose bar can't be seen:
+ *
+ *   │← Nov 16                                        Mar 5 →│
+ *
+ * It follows the scrolling by itself, so the whole chart isn't drawn again
+ * for every pixel.
+ *
+ * @param {object} props
+ * @param {Array<{id, name, from, to, dates, top, height}>} props.items each task's
+ *   bar across the timeline, and its row
+ * @param {number} props.viewW how much of the timeline shows
+ */
+function OffscreenDates({ boxRef, items, tableW, viewW, top }) {
+    const [scroll, setScroll] = useState(0);
+    useEffect(() => {
+        const box = boxRef.current;
+        const read = () => setScroll(box.scrollLeft);
+        read();
+        box.addEventListener('scroll', read, { passive: true });
+        return () => box.removeEventListener('scroll', read);
+    }, [boxRef]);
+    const show = (item) => boxRef.current.scrollTo({ left: Math.max(0, item.from - 60), behavior: 'smooth' });
+    return items.map((item) => {
+        const before = item.to <= scroll + 2;
+        if (!before && item.from < scroll + viewW - 2) return null;
+        const date = shortDate(before ? item.dates.end : item.dates.start);
+        return (
+            <button key={item.id} type="button" className="pg-offscreen" onClick={() => show(item)}
+                title={`Show ${item.name} on the timeline`} aria-label={`Show ${item.name} on the timeline, ${date}`}
+                style={{ top: top + item.top + item.height / 2 - 9, ...(before ? { left: tableW } : { right: 4 }) }}>
+                {before ? `← ${date}` : `${date} →`}
+            </button>
+        );
+    });
 }
 
 /** A group's number of tasks; "2/3" once some of them are done. */

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    toDay, fromDay, weekday, nextWorkday, endDay, schedule, movesWith, startsAfterDeleting, makesLoop, span, holidaySet,
+    toDay, fromDay, weekday, nextWorkday, endDay, schedule, movesWith, startsAfterDeleting, makesLoop, span, holidaySet, lengthLabel,
 } from './projectSchedule.js';
 
 // 16 Nov 2026 is a Monday.
@@ -224,4 +224,24 @@ test('chartRange: starts 2 days before today or the first task; ends on a Sunday
     const early = chartRange([{ start: '2026-11-16', end: '2026-11-20' }], today, { after: 3 });
     assert.equal(fromDay(early.first), '2026-11-14');
     assert.equal(chartRange([], today).first, today - 2);
+});
+
+test('a milestone has a date and no length', () => {
+    const at = (tasks, options) => schedule(tasks, options).get('m');
+    const order = { id: 'order', days: 3, after: [], start: MON };                             // Mon–Wed 18
+    assert.deepEqual(at([{ id: 'm', days: 5, milestone: true, after: [], start: MON }]), { start: MON, end: MON }, 'its days are not used');
+    assert.deepEqual(at([order, { id: 'm', days: 1, milestone: true, after: ['order'] }]), { start: '2026-11-18', end: '2026-11-18' }, 'the day what it waits for ends');
+    assert.equal(at([order, { id: 'm', days: 1, milestone: true, after: ['order'], start: '2026-11-21' }]).start, '2026-11-23', 'not before, on a workday');
+    assert.equal(at([order, { id: 'm', days: 1, milestone: true, after: ['order'], start: MON }]).start, '2026-11-18', 'never before what it waits for');
+    assert.equal(lengthLabel({ days: 5, milestone: true }), '');
+});
+
+test('a task after a milestone goes on from it', () => {
+    const next = { id: 'next', days: 1, after: ['m'] };
+    // On a date: the next workday, like after a task that ends that day.
+    assert.equal(schedule([{ id: 'm', days: 1, milestone: true, after: [], start: '2026-11-20' }, next]).get('next').start, '2026-11-23');
+    // Reached when a half-day task ends: the same day, as if it weren't there.
+    const half = [{ id: 'half', days: 0.5, after: [], start: MON }, { id: 'm', days: 1, milestone: true, after: ['half'] }, next];
+    assert.equal(schedule(half).get('m').end, MON);
+    assert.equal(schedule(half).get('next').start, MON);
 });

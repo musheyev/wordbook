@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    trackTasks, countTracked, percentDone, percentOf, slipDays, slipLabel, makePlan, plannedEnd, groupSlip, lateLabel,
+    trackTasks, countTracked, percentDone, percentOf, slipDays, slipLabel, makePlan, plannedEnd, groupSlip, lateLabel, countKinds,
 } from './projectTracking.js';
 import { schedule } from './projectSchedule.js';
 
@@ -68,4 +68,15 @@ test('a plan keeps the dates as they were, and a group slips with its last task'
     assert.equal(slipDays(plan.tasks.b.end, now.get('b').end), 2);
     assert.equal(groupSlip(plan, ['a', 'b', 'new'], { start: '2026-12-07', end: now.get('b').end }), 2);
     assert.equal(groupSlip(plan, ['new'], { start: '2026-12-07', end: '2026-12-07' }), null);
+});
+
+test('milestones: late once their day has passed, reached or not, and not counted as work', () => {
+    const handover = task('handover', '2026-12-11', 1, { milestone: true, progress: 50 });
+    assert.equal(track([handover], '2026-12-11').late.size, 0);
+    assert.equal(track([handover], '2026-12-14').late.get('handover'), 1);
+    assert.equal(percentOf(handover), 0);
+    assert.equal(percentOf({ ...handover, done: '2026-12-11' }), 100);
+    assert.equal(percentDone([task('a', '2026-12-07', 2, { progress: 50 }), handover]), 50);
+    assert.equal(percentDone([handover]), null);
+    assert.deepEqual(countKinds([task('a', '2026-12-07', 2, { done: '2026-12-08' }), handover]), { tasks: 1, done: 1, milestones: 1, reached: 0 });
 });
