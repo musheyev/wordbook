@@ -6,6 +6,7 @@ import { projectColor } from '../utils/projectColors';
 import GripIcon from './GripIcon';
 import ColorSwatches from './ColorSwatches';
 import useBarDrag from './useBarDrag';
+import { Marked, FoundHint } from './ProjectFilter';
 import { TrackChips, TaskChip, ProgressCell, SlipText, SlipDays, UpdateCell } from './ProjectTracking';
 
 // The Gantt chart of My Projects (pages/ProjectsPage.js): a table of tasks on
@@ -253,11 +254,13 @@ function useWidth(ref) {
  *   different one opens at today, the same one stays where it was scrolled to
  * @param {Array} [props.dragTasks] every task, folded ones too; with `onDragTask`, bars can be dragged
  * @param {Function} [props.onDragTask] a bar was dragged (useBarDrag says what it's given)
+ * @param {string[]} [props.findWords] the words typed in Find, marked in names; a task row's
+ *   `found.hint` says where else they were found (utils/projectFilter.js)
  */
 export default function ProjectGantt({
     rows, placed: placedNow, selectedId, onOpenTask, onToggleGroup, layout, onLayoutChange,
     selection, dragRows, onDrop, onGroupAction, onResizeTask, onToggleDone, onProgress,
-    tracking: trackingNow, plan, holidays = [], pendingIds, zoom = 'days', chartId = '', dragTasks, onDragTask,
+    tracking: trackingNow, plan, holidays = [], pendingIds, zoom = 'days', chartId = '', dragTasks, onDragTask, findWords,
 }) {
     const boxRef = useRef(null);
     const boxWidth = useWidth(boxRef);
@@ -639,7 +642,7 @@ export default function ProjectGantt({
                                     style={{ width: groupNameW, paddingLeft: indentOf(r.level) + (selecting ? TICK_W : 0) }}
                                     onClick={() => onToggleGroup && onToggleGroup(r.key)}>
                                     <i className={`${r.folded ? 'caret right' : 'caret down'} icon`} aria-hidden="true"></i>
-                                    <span className="pg__groupname-text">{r.name}</span>
+                                    <span className="pg__groupname-text"><Marked text={r.name} words={findWords} /></span>
                                     <GroupCount tasks={r.memberTasks} count={r.count} />
                                     <TrackChips {...countTracked(tracking, r.members || [])} />
                                 </button>
@@ -684,7 +687,7 @@ export default function ProjectGantt({
                             onDone={onToggleDone ? (done) => onToggleDone(r.task, done) : null}
                             onProgress={onProgress && !selecting ? (percent) => onProgress(r.task, percent) : null}
                             tracking={tracking} plan={plan} holidays={holidays}
-                            edges={edges} bars={canDragBars && r.task.id !== selectedId ? bars : null}
+                            findWords={findWords} edges={edges} bars={canDragBars && r.task.id !== selectedId ? bars : null}
                             dragging={barDrag && barDrag.id === r.task.id ? barDrag : null}
                             linkTo={barDrag && barDrag.kind === 'link' && barDrag.target && barDrag.target.id === r.task.id && barDrag.target.id !== barDrag.id
                                 ? (barDrag.problem ? 'no' : 'yes') : ''} />
@@ -749,8 +752,8 @@ export default function ProjectGantt({
  */
 function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpen, selection, onGrip, moving, indentOf, pending,
     height, lines, sizing, onSize, onResetSize, onDone, onProgress, tracking, plan, holidays,
-    edges, bars, dragging, linkTo }) {
-    const { task, color, level = 0 } = row;
+    edges, bars, dragging, linkTo, findWords }) {
+    const { task, color, level = 0, found } = row;
     const picked = !!(selection && selection.isPicked(task.id));
     // While selecting, a click ticks the task instead of opening it.
     const open = () => (selection ? selection.toggle(task.id) : onOpen(task));
@@ -806,8 +809,10 @@ function TaskRow({ row, cols, tableW, dates, x, dayW, timelineW, selected, onOpe
                                     style={{ width: c.w, paddingLeft: nameIndent }} onClick={open} title={task.name}>
                                     {/* A taller row: the name wraps, up to its number of lines. */}
                                     {lines > 1
-                                        ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}>{task.name}</span>
-                                        : <span className="pg__nametext">{task.name}</span>}
+                                        ? <span className="pg__namewrap" style={{ WebkitLineClamp: lines }}><Marked text={task.name} words={findWords} /></span>
+                                        : <span className="pg__nametext"><Marked text={task.name} words={findWords} /></span>}
+                                    {/* Found in an update or a note's title, which aren't on the row. */}
+                                    {found && <FoundHint hint={found.hint} words={findWords} />}
                                     {pending && <span className="pg__pending" title="Changed offline, waiting to be sent" aria-label="waiting to be sent" />}
                                     <TaskChip lateDays={lateDays} risk={risk} />
                                 </button>

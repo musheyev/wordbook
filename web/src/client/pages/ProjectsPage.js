@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
     fetchProjects, createProject, renameProject, deleteProject, saveProjectsLayout,
     createTaskGroup, renameTaskGroup, ungroupTaskGroup, setTaskGroupColor, arrangeProject, setTaskLines, setTaskDone,
@@ -20,6 +20,8 @@ import ProjectGantt, { projectColor, shortDate } from '../components/ProjectGant
 import ProjectTaskWindow from '../components/ProjectTaskWindow';
 import ProjectPlanMenu from '../components/ProjectPlanMenu';
 import ProjectZoom, { useProjectZoom } from '../components/ProjectZoom';
+import { ProjectFind, ProjectFilterMenu, FilterChips } from '../components/ProjectFilter';
+import { NO_FILTER, readFilter, filterParams, isFiltering, wordsOf, shownRows } from '../utils/projectFilter';
 import { TrackChips, PercentBar, SlipDays } from '../components/ProjectTracking';
 import ProjectHolidays from '../components/ProjectHolidays';
 import ProjectsOfflineBar from '../components/ProjectsOfflineBar';
@@ -51,7 +53,13 @@ import requireAuth from '../components/hocs/requireAuth';
 // Dragging a bar saves at once, and a message at the bottom says what changed,
 // with Undo (decided). The zoom (Days, Weeks, Months) is kept per project on
 // this device (components/ProjectZoom.js).
+//
+// Find and Filter (utils/projectFilter.js) are in the page's address, so Back
+// undoes them. Hide done is remembered for each project (and All projects)
+// on this device, like the folds. While any of them hides rows, rows can't be
+// dragged to reorder them: where one lands among hidden rows isn't clear.
 const FOLDED_KEY = 'projects-folded';
+const HIDE_DONE_KEY = 'projects-hide-done';
 const NOT_COMPARED_KEY = 'projects-plan-off';
 const UNDO_MS = 10000;                  // how long "… · Undo" stays after a drag
 
@@ -82,6 +90,21 @@ function Projects() {
     const [loadError, setLoadError] = useState('');
     const [folded, setFolded] = useState(() => readList(FOLDED_KEY));
     const [notCompared, setNotCompared] = useState(() => readList(NOT_COMPARED_KEY));
+    const [hideDoneIn, setHideDoneIn] = useState(() => readList(HIDE_DONE_KEY));
+    const chartId = projectId || 'all';
+    const hideDone = hideDoneIn.includes(chartId);
+    const setHideDone = (on) => setHideDoneIn((was) => {
+        const next = on ? [...new Set([...was, chartId])] : was.filter((id) => id !== chartId);
+        try { localStorage.setItem(HIDE_DONE_KEY, JSON.stringify(next)); } catch (e) { /* only a preference */ }
+        return next;
+    });
+    // Find and Filter, from the address (?find=…&who=…).
+    const [params, setParams] = useSearchParams();
+    const filter = useMemo(() => readFilter(params), [params]);
+    const filtering = isFiltering(filter);
+    const findWords = useMemo(() => wordsOf(filter.find), [filter.find]);
+    /** Each change is a step Back can undo, but typing on in Find is the same step. */
+    const setFilter = (next) => setParams(filterParams(next), { replace: !!(filter.find && next.find && next.find !== filter.find) });
     // The task window: { projectId, task } (task null = a new one), or null.
     const [windowFor, setWindowFor] = useState(null);
     const [naming, setNaming] = useState(null);     // 'new' | 'rename' | null
@@ -103,7 +126,7 @@ function Projects() {
     }, [data, dispatch]);
     // Another project (or All): close the window and any message.
     useEffect(() => { setWindowFor(null); setError(''); setPicked(null); setDragged(null); }, [projectId]);
-    const [zoom, setZoom] = useProjectZoom(projectId || 'all');
+    const [zoom, setZoom] = useProjectZoom(chartId);
     // The last drag on the chart, for its message: { text, taskId, old (the fields it changed), saved }.
     const [dragged, setDragged] = useState(null);
     useEffect(() => {
@@ -165,9 +188,23 @@ function Projects() {
         });
         return out;
     };
+    // Every row, as folded. While finding or filtering, nothing is folded, so
+    // nothing that matches is out of sight.
     // buildRows only depends on these
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const rows = useMemo(() => buildRows(foldedSet), [projectId, projects, tasks, groups, foldedSet, placed, arr]);
+    const allRows = useMemo(() => buildRows(filtering ? new Set() : foldedSet), [projectId, projects, tasks, groups, foldedSet, placed, arr, filtering]);
+    // The rows shown: without what Hide done, Find and Filter leave out.
+    const rows = useMemo(() => {
+        const groupName = new Map(groups.map((g) => [g.id, g.name]));
+        const projectName = new Map(projects.map((p) => [p.id, p.name]));
+        return shownRows(allRows, {
+            filter, hideDone, tracking, placed,
+            groupName: (task) => (task.group ? groupName.get(task.group) : ''),
+            projectName: (task) => (projectId ? '' : projectName.get(task.projectId)),
+        });
+    }, [allRows, hideDone, filter, tracking, placed, groups, projects, projectId]);
+    // Rows hidden: no dragging rows to reorder them.
+    const hidingRows = filtering || rows.length !== allRows.length;
 
     // Save a new arrangement of this project (dragging, Put in group, Take out).
     const saveArrangement = (next) => {
@@ -342,6 +379,12 @@ function Projects() {
         ? <>{taskCount(kinds.tasks)}{doneNote}{shownGroups.length ? ` · ${shownGroups.length} ${shownGroups.length === 1 ? 'group' : 'groups'}` : ''}{whole ? ` · ends ${shortDate(whole.end)}` : ''}{planEnd ? <> · plan {shortDate(planEnd)} · <SlipDays days={slipDays(planEnd, whole.end, holidays)} /></> : null}</>
         : <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {taskCount(kinds.tasks)}{doneNote}</>;
 
+    // What Find, Filter and Hide done leave: how many, and the names for Who.
+    const rowTaskIds = rows.filter((r) => r.kind === 'task').map((r) => r.task.id);
+    const doneHidden = hideDone ? shownTasks.filter((t) => t.done).length : 0;
+    const people = [...new Set(shownTasks.map((t) => (t.who || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const clearFilters = () => setFilter(NO_FILTER);
+
     const newTask = () => setWindowFor({ projectId: projectId || projects[0].id, task: null });
 
     const saveName = async (name) => {
@@ -379,7 +422,6 @@ function Projects() {
                 {project && <PercentBar percent={percentDone(shownTasks)} />}
                 <TrackChips {...tracked} />
                 <span className="projects-page__grow" />
-                {rows.length > 0 && <ProjectZoom zoom={zoom} onZoom={setZoom} />}
                 {project ? (
                     <>
                         {shownTasks.length > 0 && (
@@ -407,12 +449,12 @@ function Projects() {
                 </button>
                 {/* A project's page: Export ▾ (Excel, or a project file). All
                     projects: Excel only, as before. */}
-                {rows.length > 0 && project && (
+                {allRows.length > 0 && project && (
                     <ProjectPlanMenu plan={project.plan} comparing={comparing} onCompare={() => setComparing(!comparing)}
                         onSave={() => changePlan(makePlan(shownTasks, placed))} onDelete={() => changePlan(null)} />
                 )}
-                {rows.length > 0 && project && <ExportMenu exporting={exporting} onExcel={exportExcel} onFile={exportFile} />}
-                {rows.length > 0 && !project && (
+                {allRows.length > 0 && project && <ExportMenu exporting={exporting} onExcel={exportExcel} onFile={exportFile} />}
+                {allRows.length > 0 && !project && (
                     <button type="button" className="cb-btn cb-btn--ghost" onClick={exportExcel} disabled={exporting}
                         title="Download this chart as an Excel file">
                         <i className="file excel outline icon" aria-hidden="true"></i>{exporting ? 'Exporting…' : 'Export to Excel'}
@@ -420,13 +462,27 @@ function Projects() {
                 )}
                 {projects.length > 0 && <button type="button" className="cb-btn cb-btn--accent" onClick={newTask}>+ Task</button>}
             </div>
+            {allRows.length > 0 && (
+                <div className="projects-page__tools">
+                    <ProjectFind value={filter.find} onChange={(find) => setFilter({ ...filter, find })} />
+                    <ProjectFilterMenu filter={filter} onChange={setFilter} people={people} hideDone={hideDone} onHideDone={setHideDone} />
+                    <FilterChips filter={filter} onChange={setFilter} />
+                    {filtering && <span className="projects-page__shown" role="status">{rowTaskIds.length} of {shownTasks.length} shown</span>}
+                    {doneHidden > 0 && (
+                        <button type="button" className="projects-page__link projects-page__donehidden" onClick={() => setHideDone(false)}
+                            title="Show done tasks again">{doneHidden} done hidden</button>
+                    )}
+                    <span className="projects-page__grow" />
+                    <ProjectZoom zoom={zoom} onZoom={setZoom} />
+                </div>
+            )}
             <ProjectsOfflineBar />
             {error && <div className="cb-sheet__error" role="alert">{error}</div>}
             {picked && arr && (
                 <TaskSelectBar count={picked.size} groups={shownGroups} anyInGroup={pickedInOrder().some((id) => (tasks.find((t) => t.id === id) || {}).group)}
-                    allPicked={shownTasks.length > 0 && shownTasks.every((t) => picked.has(t.id))}
+                    allPicked={(hidingRows ? rowTaskIds : shownTasks.map((t) => t.id)).length > 0 && (hidingRows ? rowTaskIds : shownTasks.map((t) => t.id)).every((id) => picked.has(id))}
                     onPutIn={putPickedIn} onNewGroup={newGroupForPicked} onTakeOut={takePickedOut}
-                    onAll={(all) => setPicked(new Set(all ? shownTasks.map((t) => t.id) : []))}
+                    onAll={(all) => setPicked(new Set(all ? (hidingRows ? rowTaskIds : shownTasks.map((t) => t.id)) : []))}
                     onCancel={() => setPicked(null)} />
             )}
 
@@ -435,20 +491,27 @@ function Projects() {
                     No projects yet. <button type="button" className="projects-page__link" onClick={() => setNaming('new')}>Make your first project</button>,
                     then add its tasks: how many workdays each takes, what it waits for, and who does it.
                 </div>
-            ) : rows.length === 0 ? (
+            ) : allRows.length === 0 ? (
                 <div className="cb-empty">
                     No tasks yet. <button type="button" className="projects-page__link" onClick={newTask}>Add the first task</button>.
                 </div>
+            ) : rows.length === 0 ? (
+                <div className="cb-empty">
+                    {filtering
+                        ? <>No tasks match. <button type="button" className="projects-page__link" onClick={clearFilters}>Clear search and filters</button></>
+                        : <>Everything here is done. <button type="button" className="projects-page__link" onClick={() => setHideDone(false)}>Show done tasks</button></>}
+                    {filtering && doneHidden > 0 && <> or <button type="button" className="projects-page__link" onClick={() => setHideDone(false)}>show done tasks</button></>}.
+                </div>
             ) : (
                 <ProjectGantt rows={rows} placed={shownPlaced} selectedId={windowFor && windowFor.task ? windowFor.task.id : null}
-                    onOpenTask={(task) => setWindowFor({ projectId: task.projectId, task })} onToggleGroup={toggleGroup}
+                    onOpenTask={(task) => setWindowFor({ projectId: task.projectId, task })} onToggleGroup={filtering ? null : toggleGroup}
                     layout={data.layout} onLayoutChange={(next) => dispatch(saveProjectsLayout(next))}
                     selection={selection}
-                    dragRows={projectId ? dragRows : null} onDrop={projectId ? onDrop : null}
+                    dragRows={projectId && !hidingRows ? dragRows : null} onDrop={projectId && !hidingRows ? onDrop : null}
                     onGroupAction={projectId ? onGroupAction : null} onResizeTask={onResizeTask} onToggleDone={onToggleDone}
                     onProgress={onProgress} tracking={tracking} plan={plan}
                     holidays={holidays} pendingIds={pendingIds} zoom={zoom} chartId={projectId || 'all'}
-                    dragTasks={tasks} onDragTask={onDragTask} />
+                    dragTasks={tasks} onDragTask={onDragTask} findWords={findWords} />
             )}
             {dragged && createPortal(
                 <div className="undo-toast" role="status">

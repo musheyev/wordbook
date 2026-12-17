@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrangement } from '../utils/projectArrange';
 import { span, lengthLabel, localDate } from '../utils/projectSchedule';
 import { colorHex } from '../utils/projectColors';
@@ -12,6 +12,8 @@ import { listOpenedFiles, getOpenedFile, keepOpenedFile, removeOpenedFile } from
 import { ComputerOnly } from '../utils/computerOnly';
 import ProjectGantt, { shortDate } from '../components/ProjectGantt';
 import ProjectZoom from '../components/ProjectZoom';
+import { ProjectFind, ProjectFilterMenu, FilterChips } from '../components/ProjectFilter';
+import { NO_FILTER, readFilter, filterParams, isFiltering, wordsOf, shownRows } from '../utils/projectFilter';
 import Spinner from '../components/Spinner';
 import { OPEN_PATH } from '../components/ProjectsNav';
 
@@ -187,9 +189,21 @@ function FileView({ id }) {
     const buildRows = (fset) => projectChartRows({
         ...lookups, placed: chart.placed, folded: fset, color: colorHex(file.project.color) || '#2563eb',
     });
+    // Find and Filter work here too (utils/projectFilter.js), in the address
+    // like on My Projects. Hide done isn't remembered for a file.
+    const [params, setParams] = useSearchParams();
+    const filter = useMemo(() => readFilter(params), [params]);
+    const filtering = isFiltering(filter);
+    const findWords = useMemo(() => wordsOf(filter.find), [filter.find]);
+    const setFilter = (next) => setParams(filterParams(next), { replace: !!(filter.find && next.find && next.find !== filter.find) });
+    const [hideDone, setHideDone] = useState(false);
     // buildRows only depends on these
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const rows = useMemo(() => (lookups ? buildRows(folded) : []), [lookups, folded]);
+    const allRows = useMemo(() => (lookups ? buildRows(filtering ? new Set() : folded) : []), [lookups, folded, filtering]);
+    const rows = useMemo(() => (lookups ? shownRows(allRows, {
+        filter, hideDone, tracking, placed: chart.placed,
+        groupName: (task) => (task.group && lookups.groupById.get(task.group) ? lookups.groupById.get(task.group).name : ''),
+    }) : []), [allRows, filter, hideDone, tracking, chart, lookups]);
 
     if (read && read.error) {
         return (
@@ -235,6 +249,8 @@ function FileView({ id }) {
     const kinds = countKinds(chart.tasks);
     const n = chart.tasks.length;
     const g = chart.groups.length;
+    const doneHidden = hideDone ? chart.tasks.filter((t) => t.done).length : 0;
+    const people = [...new Set(chart.tasks.map((t) => (t.who || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
     return (
         <div className="projects-page pfile">
@@ -268,13 +284,32 @@ function FileView({ id }) {
                         <i className="history icon" aria-hidden="true"></i>Compare with plan of {shortDate(file.plan.date)}
                     </button>
                 )}
-                <span className="projects-page__grow" />
-                {n > 0 && <ProjectZoom zoom={zoom} onZoom={setZoom} />}
             </div>
+            {n > 0 && (
+                <div className="projects-page__tools">
+                    <ProjectFind value={filter.find} onChange={(find) => setFilter({ ...filter, find })} />
+                    <ProjectFilterMenu filter={filter} onChange={setFilter} people={people} hideDone={hideDone} onHideDone={setHideDone} remembered={false} />
+                    <FilterChips filter={filter} onChange={setFilter} />
+                    {filtering && <span className="projects-page__shown" role="status">{rows.filter((r) => r.kind === 'task').length} of {n} shown</span>}
+                    {doneHidden > 0 && (
+                        <button type="button" className="projects-page__link projects-page__donehidden" onClick={() => setHideDone(false)}
+                            title="Show done tasks again">{doneHidden} done hidden</button>
+                    )}
+                    <span className="projects-page__grow" />
+                    <ProjectZoom zoom={zoom} onZoom={setZoom} />
+                </div>
+            )}
             {error && <div className="cb-sheet__error" role="alert">{error}</div>}
-            {rows.length === 0 ? <div className="cb-empty">This project has no tasks.</div> : (
-                <ProjectGantt rows={rows} placed={chart.placed} selectedId={shown ? shown.id : null}
-                    onOpenTask={setShown} onToggleGroup={toggleGroup}
+            {allRows.length === 0 ? <div className="cb-empty">This project has no tasks.</div> : rows.length === 0 ? (
+                <div className="cb-empty">
+                    {filtering
+                        ? <>No tasks match. <button type="button" className="projects-page__link" onClick={() => setFilter(NO_FILTER)}>Clear search and filters</button></>
+                        : <>Everything here is done. <button type="button" className="projects-page__link" onClick={() => setHideDone(false)}>Show done tasks</button></>}
+                    {filtering && doneHidden > 0 && <> or <button type="button" className="projects-page__link" onClick={() => setHideDone(false)}>show done tasks</button></>}.
+                </div>
+            ) : (
+                <ProjectGantt rows={rows} placed={chart.placed} selectedId={shown ? shown.id : null} findWords={findWords}
+                    onOpenTask={setShown} onToggleGroup={filtering ? null : toggleGroup}
                     layout={layout || file.layout} onLayoutChange={setLayout}
                     tracking={tracking} plan={plan} holidays={file.holidays} zoom={zoom} chartId={id} />
             )}

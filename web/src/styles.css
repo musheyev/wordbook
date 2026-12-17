@@ -5184,6 +5184,35 @@ html.is-native-app .nb-selectbar { top: var(--safe-top); }
 .pg-gridline--month { background: #dde2ea; }
 
 /* Zoom: Days, Weeks, Months (ProjectZoom.js). */
+.projects-page__tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; }
+.projects-page__shown { color: var(--cb-ink-2); font-size: 0.88rem; }
+.projects-page__donehidden { font-size: 0.88rem; color: var(--cb-ink-3); }
+/* Find: a box with a magnifier, and ✕ once something's typed. */
+.pfind { position: relative; display: inline-flex; align-items: center; }
+.pfind > i.icon { position: absolute; left: 9px; color: var(--cb-ink-3); pointer-events: none; margin: 0; }
+.pfind input { width: 230px; height: 34px; padding: 0 28px 0 30px; border: 1px solid var(--cb-border-strong); border-radius: var(--cb-radius-sm); font: inherit; font-size: 0.9rem; background: var(--cb-bg); color: var(--cb-ink); }
+.pfind input::-webkit-search-cancel-button { display: none; }
+.pfind input:focus { outline: none; border-color: var(--cb-accent); box-shadow: 0 0 0 3px var(--cb-accent-weak); }
+.pfind__clear { position: absolute; right: 4px; border: none; background: none; padding: 4px; cursor: pointer; color: var(--cb-ink-3); line-height: 1; }
+.pfind__clear i.icon { margin: 0; }
+.pfind__mark { background: #fde68a; color: inherit; border-radius: 2px; padding: 0; }
+/* Beside a hint the name keeps most of the room. */
+.pg__taskname:has(.pfind__hint) .pg__nametext { flex-shrink: 0; max-width: 65%; }
+.pfind__hint { min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cb-ink-3); font-size: 0.8rem; }
+/* The Filter menu: Hide done, then a line of choices for each filter. */
+.pexport__menu.pfilter { left: 0; right: auto; width: 400px; padding: 12px 14px; gap: 10px; cursor: default; }
+.pfilter__hide { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; padding-bottom: 10px; border-bottom: 1px solid var(--cb-border); font-size: 0.9rem; }
+.pfilter__hide input { margin-top: 3px; }
+.pfilter__grid { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; }
+.pfilter__label { color: var(--cb-ink-3); font-size: 0.85rem; }
+.pfilter__opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.pexport__menu .pfilter__opt { display: inline-block; padding: 3px 9px; border: 1px solid var(--cb-border-strong); border-radius: 6px; font-size: 0.85rem; color: var(--cb-ink); }
+.pexport__menu .pfilter__opt[aria-pressed="true"] { background: var(--cb-accent-weak); border-color: var(--cb-accent); color: var(--cb-accent); }
+.pfilter__foot { display: flex; justify-content: space-between; gap: 10px; color: var(--cb-ink-3); font-size: 0.78rem; }
+.pexport__menu .pfilter__foot .projects-page__link { display: inline; padding: 0; font-size: 0.82rem; color: var(--cb-accent); }
+/* A filter that's on: ✕ turns it off. */
+.pfilter__chip { display: inline-flex; align-items: center; gap: 2px; border: none; border-radius: 6px; padding: 4px 6px 4px 9px; background: var(--cb-accent-weak); color: var(--cb-accent); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.pfilter__chip i.icon { margin: 0; font-size: 0.8em; }
 .pzoom { display: inline-flex; border: 1px solid var(--cb-border-strong); border-radius: var(--cb-radius-sm); overflow: hidden; }
 .pzoom button { border: none; border-left: 1px solid var(--cb-border); background: var(--cb-bg); padding: 7px 11px; font: inherit; font-size: 0.88rem; color: var(--cb-ink-2); cursor: pointer; }
 .pzoom button:first-child { border-left: none; }
